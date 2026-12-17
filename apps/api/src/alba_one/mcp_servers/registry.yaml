@@ -16,6 +16,7 @@ servers:
     profile: "core"
     transport: "streamable-http"
     port: 8101
+    tools: ["kb_search", "kb_get_chunk", "kb_get_entity", "kb_list_entities"]
     required_env: ["MCP_BEARER_TOKEN", "DATABASE_URL", "PINECONE_API_KEY"]
     image_extra: "mcp-knowledge-base"
     owner: "kb-platform-team"
@@ -29,6 +30,7 @@ servers:
     profile: "core"
     transport: "streamable-http"
     port: 8102
+    tools: ["query_view"]
     required_env: ["MCP_BEARER_TOKEN", "DATABASE_URL"]
     image_extra: "mcp-sql-readonly"
     owner: "data-engineering-team"
@@ -42,6 +44,7 @@ servers:
     profile: "core"
     transport: "streamable-http"
     port: 8103
+    tools: ["get_department_metrics", "get_signoff_status"]
     required_env: ["MCP_BEARER_TOKEN"]
     image_extra: "mcp-departments"
     owner: "corporate-ops-team"
@@ -55,6 +58,7 @@ servers:
     profile: "domain"
     transport: "streamable-http"
     port: 8104
+    tools: ["request_approval", "check_approval_status", "list_pending"]
     required_env: ["MCP_BEARER_TOKEN", "DATABASE_URL"]
     image_extra: "mcp-approvals"
     owner: "governance-hitl-team"
@@ -68,6 +72,7 @@ servers:
     profile: "domain"
     transport: "streamable-http"
     port: 8105
+    tools: ["list_experiments", "get_run", "compare_runs", "get_model_versions", "get_release_readiness_summary", "calculate_model_release_tradeoffs"]
     required_env: ["MCP_BEARER_TOKEN"]
     image_extra: "mcp-experiment-tracking"
     owner: "ml-platform-team"
@@ -81,6 +86,7 @@ servers:
     profile: "domain"
     transport: "streamable-http"
     port: 8106
+    tools: ["get_benchmark_results", "compare_regressions"]
     required_env: ["MCP_BEARER_TOKEN"]
     image_extra: "mcp-benchmark-registry"
     owner: "ml-quality-team"
@@ -94,6 +100,7 @@ servers:
     profile: "core"
     transport: "streamable-http"
     port: 8107
+    tools: ["search_similar_decisions", "get_decision_record"]
     required_env: ["MCP_BEARER_TOKEN", "DATABASE_URL"]
     image_extra: "mcp-decision-history"
     owner: "decision-os-core-team"
@@ -107,6 +114,7 @@ servers:
     profile: "core"
     transport: "streamable-http"
     port: 8108
+    tools: ["search_memories", "list_my_memories", "delete_memory", "propose_memory"]
     required_env: ["MCP_BEARER_TOKEN", "DATABASE_URL"]
     image_extra: "mcp-memory"
     owner: "decision-os-core-team"
@@ -120,6 +128,7 @@ servers:
     profile: "domain"
     transport: "streamable-http"
     port: 8109
+    tools: ["analyze_delivery_routes", "calculate_sla_breach_probability", "calculate_route_cost_jpy"]
     required_env: ["MCP_BEARER_TOKEN"]
     image_extra: "mcp-delivery-planning"
     owner: "logistics-domain-team"
@@ -133,6 +142,7 @@ servers:
     profile: "domain"
     transport: "streamable-http"
     port: 8110
+    tools: ["analyze_staff_shifts", "calculate_overtime_margin"]
     required_env: ["MCP_BEARER_TOKEN"]
     image_extra: "mcp-staffing"
     owner: "hr-ops-domain-team"
@@ -146,6 +156,7 @@ servers:
     profile: "domain"
     transport: "streamable-http"
     port: 8111
+    tools: ["analyze_berth_allocation", "calculate_berth_ukc_margin"]
     required_env: ["MCP_BEARER_TOKEN"]
     image_extra: "mcp-vessel-allocation"
     owner: "maritime-domain-team"
@@ -159,6 +170,7 @@ servers:
     profile: "domain"
     transport: "streamable-http"
     port: 8112
+    tools: ["extract_onprem_document"]
     required_env: ["MCP_BEARER_TOKEN"]
     image_extra: "mcp-document-extraction"
     owner: "kb-platform-team"
@@ -172,6 +184,7 @@ servers:
     profile: "domain"
     transport: "streamable-http"
     port: 8113
+    tools: ["get_environment_status"]
     required_env: ["MCP_BEARER_TOKEN"]
     image_extra: "mcp-deployment-status"
     owner: "sre-platform-team"
@@ -185,6 +198,7 @@ servers:
     profile: "external"
     transport: "streamable-http"
     port: 8114
+    tools: ["search_web", "fetch_page"]
     required_env: ["MCP_BEARER_TOKEN", "WEB_SEARCH_PROVIDER"]
     image_extra: "mcp-web-search"
     owner: "external-intel-team"
@@ -198,6 +212,7 @@ servers:
     profile: "external"
     transport: "streamable-http"
     port: 8115
+    tools: ["search_news"]
     required_env: ["MCP_BEARER_TOKEN"]
     image_extra: "mcp-news-search"
     owner: "external-intel-team"
@@ -211,6 +226,7 @@ servers:
     profile: "external"
     transport: "streamable-http"
     port: 8116
+    tools: ["track_competitor_releases"]
     required_env: ["MCP_BEARER_TOKEN"]
     image_extra: "mcp-competitor-intel"
     owner: "product-strategy-team"
@@ -224,6 +240,7 @@ servers:
     profile: "external"
     transport: "streamable-http"
     port: 8117
+    tools: ["lookup_public_benchmarks"]
     required_env: ["MCP_BEARER_TOKEN"]
     image_extra: "mcp-model-benchmarks"
     owner: "ml-quality-team"
@@ -237,6 +254,7 @@ servers:
     profile: "external"
     transport: "streamable-http"
     port: 8118
+    tools: ["search_papers"]
     required_env: ["MCP_BEARER_TOKEN"]
     image_extra: "mcp-papers"
     owner: "research-team"
@@ -250,6 +268,7 @@ servers:
     profile: "external"
     transport: "streamable-http"
     port: 8119
+    tools: ["list_repo_releases"]
     required_env: ["MCP_BEARER_TOKEN"]
     image_extra: "mcp-github-releases"
     owner: "sre-platform-team"
@@ -263,6 +282,7 @@ servers:
     profile: "external"
     transport: "streamable-http"
     port: 8120
+    tools: ["get_market_indices"]
     required_env: ["MCP_BEARER_TOKEN"]
     image_extra: "mcp-market-data"
     owner: "finance-domain-team"
@@ -276,6 +296,7 @@ servers:
     profile: "external"
     transport: "streamable-http"
     port: 8121
+    tools: ["get_port_weather"]
     required_env: ["MCP_BEARER_TOKEN"]
     image_extra: "mcp-weather-marine"
     owner: "maritime-domain-team"
@@ -289,6 +310,7 @@ servers:
     profile: "external"
     transport: "streamable-http"
     port: 8122
+    tools: ["lookup_jp_regulation"]
     required_env: ["MCP_BEARER_TOKEN"]
     image_extra: "mcp-regulatory-jp"
     owner: "legal-compliance-team"

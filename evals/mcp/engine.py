@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -63,6 +64,7 @@ def simulate_planner_tool_decision(
             server_name,
             tool_name,
             args,
+            bearer_token=os.getenv("MCP_BEARER_TOKEN", "dev-mcp-token"),
             approval_id=args.get("approval_id", "apr_eval_001"),
             user_confirmed=bool(args.get("user_confirmed", True)),
             outbound_query_policy=policy,

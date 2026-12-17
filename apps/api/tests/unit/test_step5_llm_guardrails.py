@@ -11,11 +11,11 @@ import json
 from pathlib import Path
 from typing import Any, ClassVar
 
-import _bootstrap  # noqa: F401
+from . import _bootstrap  # noqa: F401
 import pytest
 from langgraph.checkpoint.memory import MemorySaver
 from pydantic import ValidationError
-from test_step3_api_persistence import _client, _create_decision, _headers
+from .test_step3_api_persistence import _client, _create_decision, _headers
 
 from alba_one.agents.decision_graph import build_decision_graph, record_from_graph_state
 from alba_one.agents.hypothesis.ledger import EvidenceLedger

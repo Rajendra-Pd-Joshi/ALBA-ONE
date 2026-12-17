@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-import _bootstrap  # noqa: F401
+from . import _bootstrap  # noqa: F401
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa, utils
 
@@ -122,6 +122,10 @@ def _valid_prod_env() -> dict[str, str]:
         "MAIN_MODEL": "gpt-4o-2024-08-06",
         "JUDGE_MODEL": "gpt-4o-2024-08-06",
         "MODEL_PRICES_JSON": '{"gpt-4o-2024-08-06": {"input_per_1m": 2.5, "output_per_1m": 10.0}}',
+        "MCP_TRANSPORT_MODE": "streamable_http",
+        "MCP_EXTERNAL_MODE": "live",
+        "DEPLOYMENT_STATUS_MODE": "live",
+        "MCP_BEARER_TOKEN": "mcp-live-prod-token-aabbccddeeff",
     }
 
 

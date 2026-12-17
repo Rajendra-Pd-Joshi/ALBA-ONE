@@ -169,6 +169,20 @@ class Settings(BaseSettings):
     internal_s2s_previous_secret: str = Field(default="")
     internal_s2s_previous_secret_expires_at: float = Field(default=0.0)
 
+    # 10. MCP transport & external providers (Step 7)
+    # stdio = local subprocess servers; streamable_http/sse = deployed
+    # servers on registry ports 8101-8122; in_process_test = labelled
+    # test double only, forbidden in staging/production.
+    mcp_transport_mode: str = Field(default="stdio")
+    mcp_bearer_token: str = Field(default="dev-mcp-token")
+    mcp_host: str = Field(default="127.0.0.1")
+    mcp_timeout_seconds: float = Field(default=15.0, gt=0.0, le=120.0)
+    mcp_external_mode: str = Field(default="fake")
+    web_search_provider: str = Field(default="fake")
+    deployment_status_mode: str = Field(default="fake")
+    mlflow_tracking_uri: str = Field(default="")
+    document_extraction_root: str = Field(default="")
+
     @field_validator("default_language")
     @classmethod
     def validate_language(cls, v: str) -> str:
@@ -210,6 +224,24 @@ class Settings(BaseSettings):
             raise ValueError(
                 "RERANK_FAILURE_POLICY must be 'fail_closed' or 'fallback_unreranked'."
             )
+        return cleaned
+
+    @field_validator("mcp_transport_mode")
+    @classmethod
+    def validate_mcp_transport_mode(cls, v: str) -> str:
+        cleaned = v.strip().lower().replace("-", "_")
+        if cleaned not in ("stdio", "streamable_http", "sse", "in_process_test"):
+            raise ValueError(
+                "MCP_TRANSPORT_MODE must be stdio, streamable_http, sse or in_process_test."
+            )
+        return cleaned
+
+    @field_validator("mcp_external_mode", "deployment_status_mode")
+    @classmethod
+    def validate_mcp_fake_live(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if cleaned not in ("fake", "live"):
+            raise ValueError("MCP_EXTERNAL_MODE / DEPLOYMENT_STATUS_MODE must be fake or live.")
         return cleaned
 
     @field_validator("guardrail_mode")

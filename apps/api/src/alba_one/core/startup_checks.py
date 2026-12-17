@@ -313,6 +313,26 @@ def evaluate_startup_environment(
                 "VECTOR_STORE_MODE=local is forbidden in staging/production; "
                 "set VECTOR_STORE_MODE=pinecone or pgvector."
             )
+    # 12. Step 7: MCP transport + external provider modes (fail closed)
+    mcp_transport = (env.get("MCP_TRANSPORT_MODE") or "stdio").strip().lower()
+    mcp_external = (env.get("MCP_EXTERNAL_MODE") or "fake").strip().lower()
+    deployment_mode = (env.get("DEPLOYMENT_STATUS_MODE") or "fake").strip().lower()
+    if effective_env in PROD_LIKE_ENVS:
+        if mcp_transport == "in_process_test":
+            violations.append(
+                "MCP_TRANSPORT_MODE=in_process_test is a labelled test double and is "
+                "forbidden in staging/production; use stdio or streamable_http."
+            )
+        if mcp_external != "live":
+            violations.append(
+                "MCP_EXTERNAL_MODE=fake is forbidden in staging/production; "
+                "set MCP_EXTERNAL_MODE=live with provider keys."
+            )
+        if deployment_mode != "live":
+            violations.append("DEPLOYMENT_STATUS_MODE=fake is forbidden in staging/production.")
+        if (env.get("MCP_BEARER_TOKEN") or "") in ("", "dev-mcp-token"):
+            violations.append("MCP_BEARER_TOKEN must be a real secret in staging/production.")
+
     if embedding_mode == "live":
         base_url = (env.get("GATEWAY_BASE_URL") or "").strip()
         if not base_url or (

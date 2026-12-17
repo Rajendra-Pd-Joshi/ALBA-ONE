@@ -13,11 +13,11 @@ import asyncio
 import json
 from typing import Any
 
-import _bootstrap  # noqa: F401
+from . import _bootstrap  # noqa: F401
 import pytest
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
-from test_step3_api_persistence import _client, _headers
+from .test_step3_api_persistence import _client, _headers
 
 from alba_one.agents.decision_graph import (
     build_decision_graph,

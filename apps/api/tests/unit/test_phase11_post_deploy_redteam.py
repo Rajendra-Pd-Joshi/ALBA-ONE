@@ -6,7 +6,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-import _bootstrap  # noqa: F401
+from . import _bootstrap  # noqa: F401
 import yaml
 from redteam.compare import (
     RunSnapshot,

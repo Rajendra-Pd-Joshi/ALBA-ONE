@@ -1,5 +1,5 @@
-"""Memory FastMCP server package (`mcp_servers/memory`)."""
+"""Memory FastMCP server package (`mcp_servers/memory`).
 
-from alba_one.mcp_servers.memory.server import get_memory_service
-
-__all__ = ["get_memory_service"]
+Step 7: tools are registered by `mcp_servers.factory` and backed by DB
+`memory_items` handlers; Mem0 wiring is Step 8.
+"""

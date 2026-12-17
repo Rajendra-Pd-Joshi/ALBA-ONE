@@ -425,3 +425,28 @@ class OntologyRelationORM(Base, TenantScopedMixin):
     join_condition: Mapped[str] = mapped_column(Text, default="", nullable=False)
     description_ja: Mapped[str] = mapped_column(Text, default="", nullable=False)
     description_en: Mapped[str] = mapped_column(Text, default="", nullable=False)
+
+
+class MCPDomainRecordORM(Base, TenantScopedMixin):
+    """Persisted domain record backing MCP domain servers (Step 7).
+
+    One tenant-scoped table with a ``domain`` discriminator
+    (department_metrics, benchmark_results, experiments, model_versions,
+    delivery_routes, staff_shifts, vessel_berths, deployment_status).
+    Real company data replaces the labelled synthetic seed rows; payload
+    shape is per-domain and validated by the MCP handlers.
+    """
+
+    __tablename__ = "mcp_domain_records"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "domain", "record_key", name="uq_mcp_domain_record_key"),
+    )
+
+    id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    domain: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    record_key: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    source: Mapped[str] = mapped_column(String(128), default="", nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )

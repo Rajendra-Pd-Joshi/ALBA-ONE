@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-import _bootstrap  # noqa: F401
+from . import _bootstrap  # noqa: F401
 import httpx
 import pytest
 

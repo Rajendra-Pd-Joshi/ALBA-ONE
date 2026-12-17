@@ -75,6 +75,10 @@ jobs:
           EMBEDDING_MODE: fake
           VECTOR_STORE_MODE: local
           RERANK_MODE: fake
+          MCP_TRANSPORT_MODE: in_process_test
+          MCP_EXTERNAL_MODE: fake
+          DEPLOYMENT_STATUS_MODE: fake
+          MCP_BEARER_TOKEN: dev-mcp-token
           LANGSMITH_API_KEY: test-langsmith-key
           MEM0_API_KEY: test-mem0-key
         run: uv run pytest apps/api/tests/unit apps/api/tests/mcp -v

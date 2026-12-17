@@ -183,6 +183,15 @@ async def get_decision_record(
             "stored_calculators": (row.context_json or {}).get("stored_calculators", {}),
             "tracked_conditions": [],
         }
+    for key, value in (
+        ("decision_id", row.id),
+        ("tenant_id", row.tenant_id),
+        ("requester_id", row.user_id),
+        ("question", row.query_text),
+        ("workflow", row.workflow_domain),
+        ("lang", row.lang),
+    ):
+        record.setdefault(key, value)
     # Normalized columns win over snapshot for state/version (single source).
     record["state"] = row.state
     record["version"] = row.version
@@ -202,7 +211,15 @@ async def list_decision_records(
     out: list[dict[str, Any]] = []
     for row in rows:
         record = copy.deepcopy(row.record_json or {})
-        record.setdefault("decision_id", row.id)
+        for key, value in (
+            ("decision_id", row.id),
+            ("tenant_id", row.tenant_id),
+            ("requester_id", row.user_id),
+            ("question", row.query_text),
+            ("workflow", row.workflow_domain),
+            ("lang", row.lang),
+        ):
+            record.setdefault(key, value)
         record["state"] = row.state
         record["version"] = row.version
         out.append(record)
@@ -428,7 +445,13 @@ async def get_outcome_record(
 async def list_outcome_records(session: AsyncSession, *, tenant_id: str) -> list[dict[str, Any]]:
     stmt = select_for_tenant(OutcomeORM, tenant_id).order_by(OutcomeORM.created_at)
     rows = cast("list[OutcomeORM]", (await session.execute(stmt)).scalars().all())
-    return [copy.deepcopy(r.record_json or {}) for r in rows]
+    out = []
+    for r in rows:
+        record = copy.deepcopy(r.record_json or {})
+        record.setdefault("outcome_id", r.id)
+        record.setdefault("decision_id", r.decision_id)
+        out.append(record)
+    return out
 
 
 async def list_lesson_records(session: AsyncSession, *, tenant_id: str) -> list[dict[str, Any]]:

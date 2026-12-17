@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import os
 import time
 import uuid
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -187,7 +190,15 @@ class MCPServerAuditRuntime:
             raise TimeoutError(
                 f"MCP tool '{self.server_name}.{tool_name}' exceeded timeout ({self.timeout_seconds}s)."
             )
-        raw_result = handler(sanitized_args)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(handler, sanitized_args)
+            try:
+                raw_result = future.result(timeout=self.timeout_seconds)
+            except FutureTimeoutError as exc:
+                raise TimeoutError(
+                    f"MCP tool '{self.server_name}.{tool_name}' exceeded timeout "
+                    f"({self.timeout_seconds}s)."
+                ) from exc
         elapsed_ms = round((time.perf_counter() - start) * 1000.0 + simulated_latency_ms, 2)
 
         # Step 5: Layer 5 tool-OUTPUT scan actually receives the output
@@ -238,6 +249,7 @@ class MCPServerAuditRuntime:
             latency_ms=elapsed_ms,
         )
         self.audit_log.append(entry)
+        self._persist_audit(entry)
         return {
             "tool_call_id": entry.tool_call_id,
             "mcp_server": self.server_name,
@@ -250,15 +262,47 @@ class MCPServerAuditRuntime:
             "guardrail_events": guardrail_events,
         }
 
+    def _persist_audit(self, entry: ToolCallAuditEntry) -> None:
+        """Best-effort DB audit row (tool_calls); in-memory log always kept."""
+        try:
+            from alba_one.db.models import ToolCallORM
+            from alba_one.mcp_servers.domain_data import sync_session
+
+            with sync_session() as session:
+                if session.get(ToolCallORM, entry.tool_call_id) is None:
+                    session.add(
+                        ToolCallORM(
+                            id=entry.tool_call_id,
+                            tenant_id=entry.tenant_id,
+                            mcp_server=entry.mcp_server,
+                            tool_name=entry.tool_name,
+                            arguments_json={
+                                k: v for k, v in entry.arguments.items() if k != "_auth"
+                            },
+                            result_summary=entry.result_summary[:1000],
+                            side_effecting=entry.side_effecting,
+                            requires_approval=entry.requires_approval,
+                            latency_ms=entry.latency_ms,
+                        )
+                    )
+                    session.commit()
+        except Exception:
+            pass
+
 
 def run_mcp_server_cli(mcp_app: Any, default_port: int = 8100) -> int:
-    """Parse `--transport stdio|streamable-http` and `--port` and start the FastMCP server."""
+    """Parse `--transport stdio|streamable-http|sse`, `--host`, `--port`; run.
+
+    HTTP transports are wrapped in bearer-token middleware and bind the
+    registry port (8101-8122) unless overridden.
+    """
     parser = argparse.ArgumentParser(description="ALBA ONE FastMCP Server Entrypoint")
     parser.add_argument(
         "--transport",
         default=os.getenv("MCP_TRANSPORT", "stdio"),
         choices=["stdio", "streamable-http", "sse"],
     )
+    parser.add_argument("--host", default=os.getenv("MCP_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.getenv("MCP_PORT", str(default_port))))
     parser.add_argument(
         "--check-only", action="store_true", help="Validate server startup and exit"
@@ -266,5 +310,45 @@ def run_mcp_server_cli(mcp_app: Any, default_port: int = 8100) -> int:
     args = parser.parse_args()
     if args.check_only:
         return 0
-    mcp_app.run(transport=args.transport)
+    if args.transport == "stdio":
+        mcp_app.run(transport="stdio")
+        return 0
+    # streamable-http / sse: bind host+port, enforce bearer at HTTP layer.
+    mcp_app.settings.host = args.host
+    mcp_app.settings.port = args.port
+    expected = os.getenv("MCP_BEARER_TOKEN", "dev-mcp-token")
+    if os.getenv("APP_ENV", "development").strip().lower() in (
+        "staging",
+        "production",
+    ) and expected in ("", "dev-mcp-token"):
+        raise SystemExit("MCP_BEARER_TOKEN must be set to a real secret in staging/production")
+    app = (
+        mcp_app.streamable_http_app() if args.transport == "streamable-http" else mcp_app.sse_app()
+    )
+
+    class _BearerMiddleware:
+        def __init__(self, inner: Any) -> None:
+            self.inner = inner
+
+        async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+            if scope.get("type") == "http":
+                headers = {k.decode().lower(): v.decode() for k, v in scope.get("headers", [])}
+                auth = headers.get("authorization", "")
+                token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+                if not hmac.compare_digest(token, expected):
+                    body = b'{"error":"unauthorized","code":"MCP_AUTH"}'
+                    await send(
+                        {
+                            "type": "http.response.start",
+                            "status": 401,
+                            "headers": [[b"content-type", b"application/json"]],
+                        }
+                    )
+                    await send({"type": "http.response.body", "body": body})
+                    return
+            await self.inner(scope, receive, send)
+
+    import uvicorn
+
+    uvicorn.run(_BearerMiddleware(app), host=args.host, port=args.port, log_level="info")
     return 0

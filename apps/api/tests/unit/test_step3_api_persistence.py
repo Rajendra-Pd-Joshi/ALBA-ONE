@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-import _bootstrap  # noqa: F401
+from . import _bootstrap  # noqa: F401
 import pytest
 
 # NOTE: alba_one.api.main is imported lazily inside _client(). Importing it at
@@ -277,7 +277,7 @@ def test_rate_limit_and_cors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_alembic_migration_head_on_sqlite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Migration chain 0001->0004 applies cleanly (SQLite dialect)."""
+    """Migration chain 0001->0006 applies cleanly (SQLite dialect)."""
     from alembic import command
     from alembic.config import Config
     from sqlalchemy import create_engine, inspect
@@ -302,12 +302,21 @@ def test_alembic_migration_head_on_sqlite(tmp_path: Path, monkeypatch: pytest.Mo
         "decision_checkpoints",
         "kb_chunks",
         "spans",
+        "mcp_domain_records",
     ):
         assert expected in tables
     chunk_cols = {c["name"] for c in inspect(engine).get_columns("kb_chunks")}
     assert {"embedding", "entity_type", "metadata_json"} <= chunk_cols
     decision_cols = {c["name"] for c in inspect(engine).get_columns("decisions")}
     assert {"state", "version", "record_json"} <= decision_cols
+    views = set(inspect(engine).get_view_names())
+    assert {
+        "v_kb_companies",
+        "v_kb_delivery_routes",
+        "v_kb_vessels_berths",
+        "v_kb_staff_shifts",
+        "v_kb_ml_model_releases",
+    } <= views
     engine.dispose()
 
 

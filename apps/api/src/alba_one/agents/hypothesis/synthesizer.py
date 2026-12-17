@@ -151,20 +151,20 @@ def build_default_hypothesis_drafts(
                 else "選択肢2：シャドー評価拡大後にリリース判断",
                 is_baseline=False,
                 statement=(
-                    "If we delay full promotion for shadow testing, we mitigate zero-shot out-of-distribution risks (public benchmark score 0.865 carries setup caveats)."
+                    "If we delay full promotion for shadow testing, we mitigate zero-shot out-of-distribution risks (public benchmark scores carry setup caveats)."
                     if (lang == "en" and ext_bench)
                     else (
-                        "シャドー評価を先行させることで、公開リーダーボード（スコア 0.865）の評価条件差異に起因する分布外リスクを抑制できる。"
+                        "シャドー評価を先行させることで、公開リーダーボードの評価条件差異に起因する分布外リスクを抑制できる。"
                         if ext_bench
                         else "追加検証によりリスクを低減できる。"
                     )
                 ),
                 stance="oppose",
                 rationale=(
-                    "Counter-evidence from public benchmarks (0.865) warns that general leaderboards exclude tenant ontology grounding."
+                    "Counter-evidence from public benchmarks warn that general leaderboards exclude tenant ontology grounding."
                     if (lang == "en" and ext_bench)
                     else (
-                        "反証検索で確認した公開ベンチマーク（0.865）の注記により、オントロジー非連携時の限界が示されているため。"
+                        "反証検索で確認した公開ベンチマークの注記により、オントロジー非連携時の限界が示されているため。"
                         if ext_bench
                         else "慎重な検証が必要。"
                     )
@@ -237,20 +237,20 @@ def build_default_hypothesis_drafts(
                 else "選択肢2：強風リスク回避のための名古屋バイパス経由への変更",
                 is_baseline=False,
                 statement=(
-                    "If Yokohama gust wind speed (currently 13.8 m/s vs 15.0 m/s threshold) intensifies, rerouting avoids crane suspension."
+                    "If Yokohama gust wind speed intensifies toward the crane suspension threshold, rerouting avoids crane suspension."
                     if (lang == "en" and weather_it)
                     else (
-                        "横浜港の最大瞬間風速（現在 13.8 m/s、停止基準 15.0 m/s）が上昇した場合、バイパス経路への切替により荷役停止を回避できる。"
+                        "横浜港の最大瞬間風速が停止基準に近づいた場合、バイパス経路への切替により荷役停止を回避できる。"
                         if weather_it
                         else "代替ルートにより気象リスクを分散できる。"
                     )
                 ),
                 stance="support",
                 rationale=(
-                    "Counter-evidence weather check shows gusts at 13.8 m/s, close to the 15.0 m/s crane suspension threshold."
+                    "Counter-evidence weather check shows gusts approaching the crane suspension threshold."
                     if (lang == "en" and weather_it)
                     else (
-                        "反証用の気象照会により、風速 13.8 m/s が荷役停止基準 15.0 m/s に接近していることが判明したため。"
+                        "反証用の気象照会により、風速が荷役停止基準に接近していることが判明したため。"
                         if weather_it
                         else "気象リスクへの備え。"
                     )

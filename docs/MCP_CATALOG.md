@@ -30,6 +30,35 @@ Per **Principle 1 (MCP over tools/APIs)**, every capability the planner uses is 
 | 21 | `weather_marine` | `external` | `external` | 8121 | `mcp-weather-marine` | `public_external` | `maritime-domain-team` | 主要港湾の風速・波浪・気象警報参照 / Marine weather, wind speed & port advisory lookup |
 | 22 | `regulatory_jp` | `external` | `external` | 8122 | `mcp-regulatory-jp` | `public_external` | `legal-compliance-team` | 日本の公開法令（36協定・改善基準告示・薬機法GDP）参照 / Public Japanese regulatory lookup |
 
+## Tool count reconciliation (Step 7)
+
+Registry, `TOOL_CATALOG`, `/api/v1/tools` and FastMCP-exposed tools agree exactly: **22 servers, 43 tools** (the earlier "44" claim was wrong; the 5 calculator tools are now exposed via FastMCP like every other tool).
+
+| Server | Tools |
+|---|---|
+| `knowledge_base` | 4: `kb_search`, `kb_get_chunk`, `kb_get_entity`, `kb_list_entities` |
+| `sql_readonly` | 1: `query_view` |
+| `departments` | 2: `get_department_metrics`, `get_signoff_status` |
+| `approvals` | 3: `request_approval`, `check_approval_status`, `list_pending` |
+| `experiment_tracking` | 6: `list_experiments`, `get_run`, `compare_runs`, `get_model_versions`, `get_release_readiness_summary`, `calculate_model_release_tradeoffs` |
+| `benchmark_registry` | 2: `get_benchmark_results`, `compare_regressions` |
+| `decision_history` | 2: `search_similar_decisions`, `get_decision_record` |
+| `memory` | 4: `search_memories`, `list_my_memories`, `delete_memory`, `propose_memory` |
+| `delivery_planning` | 3: `analyze_delivery_routes`, `calculate_sla_breach_probability`, `calculate_route_cost_jpy` |
+| `staffing` | 2: `analyze_staff_shifts`, `calculate_overtime_margin` |
+| `vessel_allocation` | 2: `analyze_berth_allocation`, `calculate_berth_ukc_margin` |
+| `document_extraction` | 1: `extract_onprem_document` |
+| `deployment_status` | 1: `get_environment_status` |
+| `web_search` | 2: `search_web`, `fetch_page` |
+| `news_search` | 1: `search_news` |
+| `competitor_intel` | 1: `track_competitor_releases` |
+| `model_benchmarks` | 1: `lookup_public_benchmarks` |
+| `papers` | 1: `search_papers` |
+| `github_releases` | 1: `list_repo_releases` |
+| `market_data` | 1: `get_market_indices` |
+| `weather_marine` | 1: `get_port_weather` |
+| `regulatory_jp` | 1: `lookup_jp_regulation` |
+
 ## 2. Running MCP Servers Locally (Docker Compose Profiles vs. Stdio Mode)
 
 ### Option A: Docker Compose Profiles (`core`, `domain`, `external`, `all`)

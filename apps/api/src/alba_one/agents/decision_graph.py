@@ -73,7 +73,7 @@ from alba_one.guardrails.types import GuardrailContext, GuardrailResult
 
 MAX_EVIDENCE_LOOPS = 2
 
-ToolExecutor = Callable[[str, str, dict[str, Any]], dict[str, Any]]
+ToolExecutor = Callable[..., Any]
 # Step 6: real DB retrieval search (tenant, role, query, lang, top_k) -> result dict
 RetrievalSearch = Callable[..., Awaitable[dict[str, Any]]]
 DraftGenerator = Callable[[str, EvidenceLedger, str, int], list[LLMHypothesisDraft]]
@@ -935,6 +935,23 @@ async def _attach_interrupt(graph: Any, decision_id: str, result: dict[str, Any]
     return result
 
 
+class _TenantBoundExecutor:
+    """MCP transport executor bound to each call's tenant (Step 7)."""
+
+    def __init__(self, factory: Callable[[], Any]) -> None:
+        self._factory = factory
+        self._by_tenant: dict[str, Any] = {}
+
+    async def __call__(self, server: str, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        tenant_id = str(arguments.get("tenant_id") or "tenant_alba_demo")
+        executor = self._by_tenant.get(tenant_id)
+        if executor is None:
+            executor = self._factory()
+            executor.tenant_id = tenant_id
+            self._by_tenant[tenant_id] = executor
+        return cast(dict[str, Any], await executor(server, tool, arguments))
+
+
 def _services_from_settings(settings: Any | None) -> dict[str, Any]:
     if settings is None:
         return {}
@@ -946,10 +963,34 @@ def _services_from_settings(settings: Any | None) -> dict[str, Any]:
         async with get_session_factory()() as session:
             return await RetrievalService(session, settings).search(**kwargs)
 
+    from alba_one.mcp_client.client import MCPTransportExecutor
+
+    def _tool_executor_factory() -> Any:
+        # Tenant is bound per call from arguments; executor defaults are
+        # overridden by the tenant_id in each planned call's arguments.
+        return MCPTransportExecutor(
+            tenant_id=settings.default_tenant_id,
+            user_id=settings.default_user_id,
+            role=settings.default_user_role,
+            agent_role="hypothesis_generator",
+            transport_mode=settings.mcp_transport_mode,
+            bearer_token=settings.mcp_bearer_token,
+            timeout_seconds=settings.mcp_timeout_seconds,
+        )
+
     return {
         "llm_service": build_decision_llm_service(settings),
         "guardrail_pipeline": build_guardrail_pipeline(settings),
         "retrieval_search": _retrieval_search,
+        "tool_executor": _TenantBoundExecutor(_tool_executor_factory),
+        "budgets": HypothesisGatheringBudgets(
+            max_options=settings.max_options,
+            max_tool_calls_per_run=settings.max_tool_calls_per_run,
+            round1_max_calls=settings.round1_max_calls,
+            round2_max_calls=settings.round2_max_calls,
+            tool_timeout_seconds=max(settings.tool_timeout_seconds, settings.mcp_timeout_seconds),
+            max_run_cost=settings.max_run_cost,
+        ),
     }
 
 

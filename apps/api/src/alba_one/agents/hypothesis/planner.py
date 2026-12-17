@@ -20,7 +20,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from alba_one.agents.hypothesis.ledger import EvidenceLedger
-from alba_one.mcp_servers.handlers import invoke_mcp_tool
 
 
 @dataclass(frozen=True)
@@ -31,7 +30,7 @@ class HypothesisGatheringBudgets:
     max_tool_calls_per_run: int = 10
     round1_max_calls: int = 6
     round2_max_calls: int = 4
-    tool_timeout_seconds: float = 10.0
+    tool_timeout_seconds: float = 30.0
     max_run_cost: float = 0.50
 
 
@@ -202,7 +201,7 @@ async def execute_gathering_round(
     ledger: EvidenceLedger,
     budgets: HypothesisGatheringBudgets,
     *,
-    tool_executor: Callable[[str, str, dict[str, Any]], dict[str, Any]] | None = None,
+    tool_executor: Callable[..., Any] | None = None,
 ) -> list[str]:
     """Execute one round of tool calls in parallel (`asyncio.gather`) with dedup, timeouts, and budget caps."""
     round_cap = budgets.round1_max_calls if round_num == 1 else budgets.round2_max_calls
@@ -246,16 +245,28 @@ async def execute_gathering_round(
             ledger.accumulated_cost_usd + call.estimated_cost_usd, 4
         )
 
-    exec_fn = tool_executor or (lambda s, t, a: invoke_mcp_tool(s, t, a))
+    if tool_executor is None:
+        # Step 7: default is real MCP transport, never in-process dispatch.
+        from alba_one.mcp_client.client import MCPTransportExecutor
+
+        exec_fn: Callable[..., Any] = MCPTransportExecutor(
+            tenant_id=ledger.tenant_id, agent_role="hypothesis_generator"
+        )
+    else:
+        exec_fn = tool_executor
 
     async def _run_one(
         c: PlannedToolCall,
     ) -> tuple[PlannedToolCall, dict[str, Any] | None, str | None]:
         try:
-            res = await asyncio.wait_for(
-                asyncio.to_thread(exec_fn, c.mcp_server, c.tool_name, c.arguments),
-                timeout=budgets.tool_timeout_seconds,
-            )
+            outcome = exec_fn(c.mcp_server, c.tool_name, c.arguments)
+            if asyncio.iscoroutine(outcome):
+                res = await asyncio.wait_for(outcome, timeout=budgets.tool_timeout_seconds)
+            else:  # sync test doubles
+                res = await asyncio.wait_for(
+                    asyncio.to_thread(lambda: exec_fn(c.mcp_server, c.tool_name, c.arguments)),
+                    timeout=budgets.tool_timeout_seconds,
+                )
             return c, res, None
         except TimeoutError:
             return c, None, f"Timed out after {budgets.tool_timeout_seconds}s"

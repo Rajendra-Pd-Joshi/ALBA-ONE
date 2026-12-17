@@ -87,6 +87,13 @@ async def seed_demo_data(
             indexed += 1
             chunks_upserted += int(result["chunks_upserted"])
     ontology_result = await svc.seed_demo_ontology(repo_root=root)
+    # Step 7: labelled synthetic MCP domain records + demo decision.
+    from alba_one.mcp_servers.domain_data import seed_synthetic_domain_data
+
+    def _seed_domain(sync_session: Any) -> int:
+        return seed_synthetic_domain_data(sync_session, tenant_id, include_demo_decision=False)
+
+    domain_seeded = await session.run_sync(lambda sync_session: _seed_domain(sync_session))
     counts = await repo.kb_status_counts(session, tenant_id=tenant_id)
     return {
         "tenant_id": tenant_id,
@@ -95,6 +102,7 @@ async def seed_demo_data(
         "documents_skipped_unchanged": skipped,
         "chunks_upserted": chunks_upserted,
         "ontology": ontology_result,
+        "mcp_domain_records_seeded": domain_seeded,
         "provenance": svc.provenance(tenant_id),
         **counts,
     }
