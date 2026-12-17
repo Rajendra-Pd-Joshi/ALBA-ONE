@@ -1,6 +1,6 @@
 """FastAPI routes for Decisions, HITL Approvals, Outcomes & Steward Write-Backs.
 
-Step 3: state is DB-backed. Each request hydrates the domain services from
+Step 3/4: state is DB-backed; decisions run on the LangGraph graph. Each request hydrates the domain services from
 tenant-scoped repositories, runs the existing decision/HITL/outcome logic,
 and persists mutations in the same transaction — restart loses nothing.
 Typed schemas at the boundary; per-endpoint permissions enforced.
@@ -8,24 +8,36 @@ Typed schemas at the boundary; per-endpoint permissions enforced.
 
 from __future__ import annotations
 
+import asyncio
+import json
+import uuid
+from collections.abc import AsyncGenerator
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from alba_one.agents.decision_graph import (
+    record_from_graph_state,
+    resume_decision_graph,
+    run_decision_graph,
+)
 from alba_one.agents.decision_state import MaxEvidenceLoopsExceededError
 from alba_one.agents.hitl.service import HITLAuthorizationError, StaleApprovalConflictError
 from alba_one.agents.outcomes.models import ProposedLessonDraft
 from alba_one.agents.workflow import DecisionOSWorkflowService
 from alba_one.api.rate_limit import enforce_rate_limit
+from alba_one.core.config import get_settings
 from alba_one.core.tenancy import get_tenant_context, require_permission
 from alba_one.db import repositories as repo
 from alba_one.db.seed import indexer_snapshot
-from alba_one.db.session import get_db_session
+from alba_one.db.session import get_db_session, get_session_factory
 from alba_one.schemas.api import (
     ApprovalDecisionRequest,
     ApprovalDecisionResponse,
+    ClarifyDecisionRequest,
     CreateDecisionRequest,
     DecisionListResponse,
     DecisionRecordResponse,
@@ -42,6 +54,17 @@ router = APIRouter(tags=["decisions", "approvals", "outcomes"])
 
 def _not_found(kind: str, ident: str) -> HTTPException:
     return HTTPException(status_code=404, detail=f"{kind} '{ident}' not found.")
+
+
+def _database_url() -> str:
+    return get_settings().database_url
+
+
+def _merge_graph_events(record: dict[str, Any], graph_result: dict[str, Any]) -> None:
+    """Copy graph progress (events/phase) into the persisted record."""
+    record["graph_events"] = graph_result.get("events", record.get("graph_events", []))
+    record["phase"] = graph_result.get("phase", record.get("phase", ""))
+    record["graph_thread_id"] = record["decision_id"]
 
 
 async def _hydrate_outcomes(
@@ -65,15 +88,26 @@ async def create_decision_endpoint(
     user: UserContext = Depends(require_permission("decisions:create")),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    """Start a decision workflow and persist it at ``awaiting_approval``."""
-    svc = DecisionOSWorkflowService()
-    record = await svc.create_decision_async(
-        question=payload.query,
-        tenant_id=tenant.tenant_id,
-        requester_id=user.user_id,
-        workflow=payload.workflow_domain,
-        lang=(payload.language or user.language).value,
+    """Run the LangGraph decision graph to its first interrupt and persist.
+
+    Normal questions pause at the HITL approval interrupt
+    (``awaiting_approval``); ambiguous questions pause earlier at the
+    clarification interrupt (``clarifying``) — see the clarify endpoint.
+    Checkpoint thread_id == decision_id, so resume survives restart.
+    """
+    decision_id = f"dec_{uuid.uuid4().hex[:10]}"
+    result = await run_decision_graph(
+        {
+            "decision_id": decision_id,
+            "tenant_id": tenant.tenant_id,
+            "requester_id": user.user_id,
+            "question": payload.query,
+            "workflow": payload.workflow_domain,
+            "lang": (payload.language or user.language).value,
+        },
+        database_url=_database_url(),
     )
+    record = record_from_graph_state(result)
     await repo.save_decision_record(session, record, requester_role=user.role.value)
     await session.commit()
     return record
@@ -103,6 +137,95 @@ async def get_decision_endpoint(
     if record is None:
         raise _not_found("Decision", decision_id)
     return record
+
+
+@router.post(
+    "/api/v1/decisions/{decision_id}/clarify",
+    response_model=DecisionRecordResponse,
+    dependencies=[Depends(enforce_rate_limit)],
+)
+async def clarify_decision_endpoint(
+    decision_id: str,
+    payload: ClarifyDecisionRequest,
+    tenant: TenantContext = Depends(get_tenant_context),
+    user: UserContext = Depends(require_permission("decisions:create")),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """Answer the clarification interrupt; graph resumes to HITL approval."""
+    record = await repo.get_decision_record(
+        session, tenant_id=tenant.tenant_id, decision_id=decision_id
+    )
+    if record is None:
+        raise _not_found("Decision", decision_id)
+    if record.get("state") != "clarifying":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "message_ja": "この意思決定は確認待ち状態ではありません。",
+                "message_en": "Decision is not awaiting clarification.",
+            },
+        )
+    result = await resume_decision_graph(
+        decision_id, {"answer": payload.answer}, database_url=_database_url()
+    )
+    updated = record_from_graph_state(result)
+    updated["created_at"] = record.get("created_at") or updated.get("created_at")
+    await repo.save_decision_record(session, updated, requester_role=user.role.value)
+    await session.commit()
+    return updated
+
+
+@router.get("/api/v1/decisions/{decision_id}/events")
+async def decision_events_endpoint(
+    decision_id: str,
+    follow: bool = Query(default=True),
+    last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+    tenant: TenantContext = Depends(get_tenant_context),
+    user: UserContext = Depends(require_permission("decisions:read")),
+    session: AsyncSession = Depends(get_db_session),
+) -> StreamingResponse:
+    """SSE stream of graph progress events (frontend ``sse.ts`` contract).
+
+    Events are the persisted ``graph_events`` (schema_version 1.0,
+    event_type state_changed/outbox_resumed/guardrail_alert). Replays from
+    ``Last-Event-ID``, then follows new events by polling the DB record
+    (bounded to ~30s per connection; the client reconnects with backoff).
+    ``?follow=false`` returns the replay only and closes (tests/tools).
+    """
+    record = await repo.get_decision_record(
+        session, tenant_id=tenant.tenant_id, decision_id=decision_id
+    )
+    if record is None:
+        raise _not_found("Decision", decision_id)
+
+    async def _stream() -> AsyncGenerator[str, None]:
+        seen = last_event_id or ""
+        for _ in range(60 if follow else 1):
+            async with get_session_factory()() as poll_session:
+                current = await repo.get_decision_record(
+                    poll_session, tenant_id=tenant.tenant_id, decision_id=decision_id
+                )
+            events = (current or {}).get("graph_events", [])
+            start = 0
+            if seen:
+                ids = [str(e.get("event_id", "")) for e in events]
+                start = ids.index(seen) + 1 if seen in ids else 0
+            for event in events[start:]:
+                seen = str(event.get("event_id", ""))
+                yield (
+                    f"id: {seen}\n"
+                    f"event: {event.get('event_type', 'state_changed')}\n"
+                    f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+                )
+            if not follow:
+                break
+            await asyncio.sleep(0.5)
+
+    return StreamingResponse(
+        _stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post(
@@ -173,6 +296,33 @@ async def decide_approval_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
+    # Resume the LangGraph thread (Command(resume=...)); checkpoint is
+    # durable, so this works after an API restart. Legacy pre-Step-4
+    # records have no graph thread and keep the Step 3 outbox behaviour.
+    if record.get("graph_thread_id"):
+        graph_result = await resume_decision_graph(
+            decision_id,
+            {
+                "action": payload_dict["action"],
+                "approval_id": svc.hitl.approval_events[-1].approval_id,
+                "questions": payload_dict.get("questions", []),
+                "version": int(record["version"]),
+                "tracked_conditions": record.get("tracked_conditions", []),
+            },
+            database_url=_database_url(),
+        )
+        if payload_dict["action"] == "request_more_evidence":
+            # Graph looped retrieve->judge and paused at a fresh HITL
+            # interrupt with a new recommendation/version.
+            refreshed = record_from_graph_state(graph_result)
+            refreshed["created_at"] = record.get("created_at")
+            refreshed["tracked_conditions"] = record.get("tracked_conditions", [])
+            record.update(refreshed)
+            response["state"] = record["state"]
+        else:
+            _merge_graph_events(record, graph_result)
+        response["graph_phase"] = record.get("phase", "")
+
     await repo.save_decision_record(session, record, requester_role=user.role.value)
     event = svc.hitl.approval_events[-1].to_dict()
     outbox = svc.hitl.outbox[-1].to_dict()
@@ -224,6 +374,13 @@ async def submit_outcome_endpoint(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except PermissionError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if record.get("graph_thread_id"):
+        graph_result = await resume_decision_graph(
+            decision_id,
+            {"outcome_id": outcome["outcome_id"], "state": "outcome_reviewed"},
+            database_url=_database_url(),
+        )
+        _merge_graph_events(record, graph_result)
     await repo.save_decision_record(session, record, requester_role=user.role.value)
     await repo.save_outcome_and_lesson(
         session, outcome=outcome, reviewer_role=user.role.value, lang=user.language.value
@@ -314,5 +471,16 @@ async def approve_outcome_writeback_endpoint(
         )
         for item in svc.outcomes.memory_service.adapter.list_raw(tenant_id=tenant.tenant_id):
             await repo.save_memory_item(session, item=asdict(item), lang=user.language.value)
+    decision_record = await repo.get_decision_record(
+        session, tenant_id=tenant.tenant_id, decision_id=str(outcome["decision_id"])
+    )
+    if decision_record is not None and decision_record.get("graph_thread_id"):
+        graph_result = await resume_decision_graph(
+            str(outcome["decision_id"]),
+            {"status": result["status"], "outcome_id": outcome_id},
+            database_url=_database_url(),
+        )
+        _merge_graph_events(decision_record, graph_result)
+        await repo.save_decision_record(session, decision_record, requester_role=user.role.value)
     await session.commit()
     return result

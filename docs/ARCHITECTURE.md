@@ -104,3 +104,28 @@ Every boundary enforces `tenant_id`:
 - **Cache (`Redis`)**: Keys are namespaced as `alba:llm_cache:{tenant_id}:{model}:{prompt_version}:{input_hash}:{retrieval_hash}`.
 - **Rate Limiting (`Redis`)**: Buckets are isolated under `alba:rl:{scope}:{tenant_id}[:{subject_id}]`.
 - **LLM Gateway (`Portkey / Bifrost / TensorZero / Mesh`)**: Every call injects `tenant_id`, `task`, and `prompt_version` into gateway metadata headers (`x-portkey-metadata` and `x-alba-tenant-id`).
+
+## 4. Implementation Status — Decision Graph (Step 4, 2026-12-17)
+
+The core loop above is implemented as a compiled LangGraph `StateGraph`
+(`apps/api/src/alba_one/agents/decision_graph.py`) and runs in the API
+decision path: ask -> clarify (interrupt, only when the question is
+ambiguous) -> rewrite/route -> retrieve -> hypothesise -> validate
+(conditional evidence-retry loop, capped; exhausted insufficient-evidence
+falls through to the judge capped at `needs_more_info`) -> judge -> HITL
+approval interrupt (`approve` / `approve_with_conditions` edit / `reject` /
+`request_more_evidence` looping back to retrieve) -> outcome interrupt ->
+steward write-back interrupt. Nodes call the existing deterministic
+planner/synthesizer/validator/judge logic; LLM wiring is Step 5.
+
+Checkpointing: `thread_id == decision_id`, resume via
+`Command(resume=...)`. Postgres `DATABASE_URL` uses `AsyncPostgresSaver`
+(production path, **unverified live** — no Postgres in the dev VM);
+SQLite local/test uses `AsyncSqliteSaver` on a sibling
+`<db>.checkpoints.sqlite` file and is restart-proven in tests
+(`test_step4_decision_graph.py`: create -> restart app -> approve ->
+outcome -> write-back). Progress events are persisted on the decision
+record and streamed at `GET /api/v1/decisions/{id}/events` (SSE,
+schema_version 1.0, `Last-Event-ID` replay, tenant/permission checked;
+frontend `sse.ts` contract). Clarification answers resume via
+`POST /api/v1/decisions/{id}/clarify`.

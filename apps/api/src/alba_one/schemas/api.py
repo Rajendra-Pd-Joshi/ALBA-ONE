@@ -43,6 +43,12 @@ class DecisionRecordResponse(BaseModel):
     created_at: str | None = None
 
 
+class ClarifyDecisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    answer: str = Field(..., min_length=1, max_length=8000)
+
+
 class DecisionListResponse(BaseModel):
     tenant_id: str
     user_id: str
@@ -80,6 +86,7 @@ class ApprovalDecisionResponse(BaseModel):
     outbox_status: str
     diverged_from_recommendation: bool
     tracked_conditions: list[dict[str, Any]] = Field(default_factory=list)
+    graph_phase: str = ""
 
 
 class HypothesisOutcomeInput(BaseModel):
