@@ -94,7 +94,7 @@ export function DecisionDetail({ decisionId, session, onChanged }: { decisionId:
   return (
     <div className="space-y-5" data-testid="decision-detail">
       <ErrorBox error={error} />
-      {notice && <p role="status" className="border border-secondary-40 p-3 text-sm text-secondary-40">✓ {notice}</p>}
+      {notice && <p role="status" className="rounded-lg border border-success bg-success-bg p-3 text-sm text-success">✓ {notice}</p>}
       <Card title={t("decisionDetail")}>
         <div className="flex flex-wrap gap-2">
           <Badge tone="primary">{record.state}</Badge>
@@ -103,15 +103,19 @@ export function DecisionDetail({ decisionId, session, onChanged }: { decisionId:
           {record.llm_mode && <Badge tone="tertiary">LLM: {record.llm_mode}</Badge>}
           <Badge tone="secondary">SSE: {sseState}</Badge>
         </div>
-        <p className="mt-3 text-base font-semibold text-neutral-text">{record.question}</p>
-        <p className="mt-1 text-xs text-neutral-muted">{t("tenant")}: {record.tenant_id} · {t("user")}: {record.requester_id} · v{record.version}</p>
+        <div className="mt-4 flex justify-end">
+          <p className="max-w-[85%] rounded-xl bg-bubble px-4 py-3 text-base leading-relaxed text-ink">{record.question}</p>
+        </div>
+        <p className="mt-1 text-xs text-muted">{t("tenant")}: {record.tenant_id} · {t("user")}: {record.requester_id} · v{record.version}</p>
         {events.length > 0 && (
-          <div className="mt-3">
-            <h3 className="text-sm font-bold">{t("liveEvents")}</h3>
-            <ul className="mt-1 space-y-1 font-mono text-xs text-neutral-muted">
-              {events.map((e) => <li key={e.event_id}>{e.event_type} · {"state" in e ? e.state : ""} · {e.timestamp}</li>)}
+          <details className="mt-4 rounded-lg border border-line bg-hoverbg px-4 py-3" open={sseState === "connected"}>
+            <summary className="cursor-pointer text-sm font-semibold text-ink">
+              {t("steps")} · {t("liveEvents")} ({events.length}) · SSE: {sseState}
+            </summary>
+            <ul className="mt-2 space-y-1.5 font-mono text-xs text-muted">
+              {events.map((e) => <li key={e.event_id}>✓ {e.event_type} · {"state" in e ? e.state : ""} · {e.timestamp}</li>)}
             </ul>
-          </div>
+          </details>
         )}
       </Card>
 
@@ -132,12 +136,12 @@ export function DecisionDetail({ decisionId, session, onChanged }: { decisionId:
           </div>
           <p className="mt-3 text-sm leading-relaxed">{rec.rationale}</p>
           {(rec.gates_applied ?? []).length > 0 && (
-            <div className="mt-3 border border-quaternary-40 p-3">
-              <h3 className="text-sm font-bold text-quaternary-40">{t("gates")}</h3>
+            <div className="mt-3 rounded-lg border border-error bg-error-bg p-3">
+              <h3 className="text-sm font-bold text-error">{t("gates")}</h3>
               <ul className="mt-1 list-disc pl-5 text-sm">{rec.gates_applied.map((g) => <li key={g}>{g}</li>)}</ul>
             </div>
           )}
-          {(rec.risks ?? []).length > 0 && <><h3 className="mt-3 text-sm font-bold">{t("risks")}</h3><ul className="list-disc pl-5 text-sm text-neutral-muted">{rec.risks.map((r, i) => <li key={i}>{r}</li>)}</ul></>}
+          {(rec.risks ?? []).length > 0 && <><h3 className="mt-3 text-sm font-bold">{t("risks")}</h3><ul className="list-disc pl-5 text-sm text-muted">{rec.risks.map((r, i) => <li key={i}>{r}</li>)}</ul></>}
           {rec.comparison_table && <div className="mt-4 overflow-x-auto"><ComparisonTable table={rec.comparison_table} lang={locale} onSelectEvidence={() => undefined} /></div>}
         </Card>
       )}
@@ -146,7 +150,7 @@ export function DecisionDetail({ decisionId, session, onChanged }: { decisionId:
         {record.hypotheses.length === 0 ? <Empty /> : (
           <div className="space-y-4">
             {record.hypotheses.map((h) => (
-              <article key={h.hypothesis_id} className="border border-neutral-ruleLight p-4">
+              <article key={h.hypothesis_id} className="rounded-lg border border-line bg-card p-4 shadow-card">
                 <div className="flex flex-wrap gap-2">
                   <Badge tone="secondary">{h.hypothesis_id}</Badge>
                   {h.is_baseline && <Badge>{t("baseline")}</Badge>}
@@ -155,8 +159,8 @@ export function DecisionDetail({ decisionId, session, onChanged }: { decisionId:
                 </div>
                 <h3 className="mt-2 font-semibold">{h.option_label}</h3>
                 <p className="mt-1 text-sm">{h.statement}</p>
-                <p className="mt-1 text-sm text-neutral-muted">{h.rationale}</p>
-                {(h.acknowledged_gaps ?? []).length > 0 && <><h4 className="mt-2 text-sm font-bold">{t("gaps")}</h4><ul className="list-disc pl-5 text-xs text-neutral-muted">{h.acknowledged_gaps.map((g, i) => <li key={i}>{g}</li>)}</ul></>}
+                <p className="mt-1 text-sm text-muted">{h.rationale}</p>
+                {(h.acknowledged_gaps ?? []).length > 0 && <><h4 className="mt-2 text-sm font-bold">{t("gaps")}</h4><ul className="list-disc pl-5 text-xs text-muted">{h.acknowledged_gaps.map((g, i) => <li key={i}>{g}</li>)}</ul></>}
                 {(h.citations ?? []).length > 0 && (
                   <><h4 className="mt-2 text-sm font-bold">{t("citations")}</h4>
                   <ul className="space-y-1 text-xs">{h.citations.map((c) => (
@@ -167,29 +171,29 @@ export function DecisionDetail({ decisionId, session, onChanged }: { decisionId:
             ))}
           </div>
         )}
-        {evidence.length > 0 && <p className="mt-3 text-xs text-neutral-muted">{t("evidence")}: {evidence.length}</p>}
+        {evidence.length > 0 && <p className="mt-3 text-xs text-muted">{t("evidence")}: {evidence.length}</p>}
       </Card>
 
       {(record.memory_context ?? []).length > 0 && (
         <Card title={t("memoryContext")}>
           <ul className="space-y-2 text-sm">{(record.memory_context ?? []).map((m, i) => (
-            <li key={i} className="border border-neutral-ruleLight p-3">
+            <li key={i} className="rounded-lg border border-line bg-card p-3">
               <p>{m.text ?? m.content ?? ""}</p>
-              <p className="mt-1 font-mono text-xs text-neutral-muted">{t("provenance")}: {m.provider ?? ""} · {m.source_decision_id ?? ""} · {m.source_outcome_id ?? ""}</p>
+              <p className="mt-1 font-mono text-xs text-muted">{t("provenance")}: {m.provider ?? ""} · {m.source_decision_id ?? ""} · {m.source_outcome_id ?? ""}</p>
             </li>))}</ul>
         </Card>
       )}
 
       {awaiting && (
         <Card title={t("approvals")}>
-          {!canApprove && <p className="mb-3 text-sm text-quaternary-40">{t("forbidden")}</p>}
+          {!canApprove && <p className="mb-3 text-sm text-error">{t("forbidden")}</p>}
           <label className="text-sm font-semibold" htmlFor="rationale">{t("rationale")}</label>
           <textarea id="rationale" className={inputCls} rows={3} value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder={t("rationaleHint")} />
           <label className="mt-3 block text-sm font-semibold" htmlFor="conditions">{t("conditions")}</label>
           <textarea id="conditions" className={inputCls} rows={2} value={conditionsText} onChange={(e) => setConditionsText(e.target.value)} />
           <label className="mt-3 block text-sm font-semibold" htmlFor="questions">{t("evidenceQuestions")}</label>
           <textarea id="questions" className={inputCls} rows={2} value={questionsText} onChange={(e) => setQuestionsText(e.target.value)} />
-          <p className="mt-2 text-xs text-neutral-muted">{t("editNote")}</p>
+          <p className="mt-2 text-xs text-muted">{t("editNote")}</p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button className={btnCls} disabled={busy || !canApprove || !rationale.trim()} onClick={() => act("approve")}>{t("approve")}</button>
             <button className={btnGhostCls} disabled={busy || !canApprove || !rationale.trim() || !conditionsText.trim()} onClick={() => act("approve_with_conditions")}>{t("approveConditions")}</button>
@@ -201,14 +205,14 @@ export function DecisionDetail({ decisionId, session, onChanged }: { decisionId:
 
       {(record.state === "approved" || record.state === "approved_with_conditions" || record.state === "outcome_pending") && (
         <Card title={t("outcome")}>
-          <p className="mb-3 text-sm text-neutral-muted">{t("outcomeHint")}</p>
-          {!canReview && <p className="mb-3 text-sm text-quaternary-40">{t("forbidden")}</p>}
+          <p className="mb-3 text-sm text-muted">{t("outcomeHint")}</p>
+          {!canReview && <p className="mb-3 text-sm text-error">{t("forbidden")}</p>}
           <label className="text-sm font-semibold" htmlFor="kpis">{t("actualKpis")}</label>
           <textarea id="kpis" className={`${inputCls} font-mono`} rows={2} value={kpis} onChange={(e) => setKpis(e.target.value)} />
           {record.hypotheses.map((h) => (
             <div key={h.hypothesis_id} className="mt-3 flex flex-wrap items-center gap-3">
               <label className="text-sm" htmlFor={`label-${h.hypothesis_id}`}>{h.hypothesis_id}: {t("hypothesisOutcome")}</label>
-              <select id={`label-${h.hypothesis_id}`} className="border border-neutral-rule bg-neutral-surface px-2 py-1 text-sm" value={labels[h.hypothesis_id] ?? "inconclusive"} onChange={(e) => setLabels({ ...labels, [h.hypothesis_id]: e.target.value })}>
+              <select id={`label-${h.hypothesis_id}`} className="rounded-md border border-line-strong bg-card px-2.5 py-1.5 text-sm text-ink" value={labels[h.hypothesis_id] ?? "inconclusive"} onChange={(e) => setLabels({ ...labels, [h.hypothesis_id]: e.target.value })}>
                 <option value="confirmed">{t("confirmed")}</option>
                 <option value="refuted">{t("refuted")}</option>
                 <option value="inconclusive">{t("inconclusive")}</option>

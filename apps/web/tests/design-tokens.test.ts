@@ -7,42 +7,53 @@ import { assertProductionBuildRejectsMocks } from "../next.config.mjs";
 import { computeDiffSegments } from "../src/lib/diff";
 import { parseAndValidateSSEFrame } from "../src/lib/api/sse";
 
-const ALLOWED_HEX_SET = new Set([
-  "#0052FF",
-  "#006685",
-  "#8424DA",
-  "#B6250A",
-  "#1B1B1B",
-  "#5E5E5E",
-  "#C6C6C6",
-  "#E2E2E2",
-  "#FFFFFF",
-  "#F7F7F7",
+const APPROVED_HEX_SET = new Set([
+  "#0052FF", "#0B0C0E",
+  "#FAFAF8", "#F5F4F0", "#FFFFFF", "#1C1B18", "#6F6A61", "#E7E4DC",
+  "#1A1A19", "#111110", "#222221", "#F2F0EA", "#A8A29A", "#333331",
 ]);
-
 const EXPECTED_LOGO_SHA256 = "5e77186d156577cc589b350f9d1f17a0e58df92596268f14cf83267695223e52";
 
-describe("ALBACONNECT Brand Tokens & Phase 8 Contracts", () => {
-  it("asserts exact ALBACONNECT hex colours and rejects any non-brand colour", () => {
-    expect(ALBA_BRAND_COLORS.primary[40]).toBe("#0052FF");
-    expect(ALBA_BRAND_COLORS.secondary[40]).toBe("#006685");
-    expect(ALBA_BRAND_COLORS.tertiary[40]).toBe("#8424DA");
-    expect(ALBA_BRAND_COLORS.quaternary[40]).toBe("#B6250A");
-    expect(ALBA_BRAND_COLORS.neutral.text).toBe("#1B1B1B");
-    expect(ALBA_BRAND_COLORS.neutral.muted).toBe("#5E5E5E");
-    expect(ALBA_BRAND_COLORS.neutral.rule).toBe("#C6C6C6");
-    expect(ALBA_BRAND_COLORS.neutral.ruleLight).toBe("#E2E2E2");
-
-    // Collect every hex string in ALBA_BRAND_COLORS and fail if any unapproved colour (e.g. green) appears
+describe("ALBA ONE Muse-like design tokens (approved 2026-12-17)", () => {
+  it("asserts approved light/dark token colours and no unapproved colour", () => {
+    expect(ALBA_BRAND_COLORS.brand).toBe("#0052FF");
+    expect(ALBA_BRAND_COLORS.light.bg).toBe("#FAFAF8");
+    expect(ALBA_BRAND_COLORS.light.sidebar).toBe("#F5F4F0");
+    expect(ALBA_BRAND_COLORS.dark.bg).toBe("#1A1A19");
+    expect(ALBA_BRAND_COLORS.dark.sidebar).toBe("#111110");
     const collectHex = (obj: unknown): string[] => {
       if (typeof obj === "string") return [obj.toUpperCase()];
-      if (obj && typeof obj === "object") {
-        return Object.values(obj).flatMap(collectHex);
-      }
+      if (obj && typeof obj === "object") return Object.values(obj).flatMap(collectHex);
       return [];
     };
-    for (const hex of collectHex(ALBA_BRAND_COLORS)) {
-      expect(ALLOWED_HEX_SET.has(hex)).toBe(true);
+    for (const hex of collectHex(ALBA_BRAND_COLORS)) expect(APPROVED_HEX_SET.has(hex)).toBe(true);
+    const tokens = fs.readFileSync(path.resolve(__dirname, "../src/app/design-tokens.css"), "utf8");
+    for (const needle of ['[data-theme="dark"]', "--sidebar-bg: #f5f4f0", "--sidebar-bg: #111110",
+      "--bubble-user", "--radius-xl", "prefers-reduced-motion", "prefers-color-scheme: dark"]) {
+      expect(tokens).toContain(needle);
+    }
+    const tailwind = fs.readFileSync(path.resolve(__dirname, "../tailwind.config.ts"), "utf8");
+    expect(tailwind).not.toContain("never-dark");
+    expect(tailwind).toContain("[data-theme='dark']");
+  });
+
+  it("theme resolution: light/dark explicit, system follows OS", async () => {
+    const { resolveTheme, isThemeMode, THEME_INIT_SCRIPT } = await import("../src/lib/theme");
+    expect(resolveTheme("light", true)).toBe("light");
+    expect(resolveTheme("dark", false)).toBe("dark");
+    expect(resolveTheme("system", true)).toBe("dark");
+    expect(resolveTheme("system", false)).toBe("light");
+    expect(isThemeMode("system")).toBe(true);
+    expect(isThemeMode("blue")).toBe(false);
+    expect(THEME_INIT_SCRIPT).toContain("dataset.theme");
+    expect(THEME_INIT_SCRIPT).toContain("localStorage");
+  });
+
+  it("supplied ALBA ONE logo variants exist as transparent PNGs", () => {
+    for (const f of ["alba-one-logo-white.png", "alba-one-logo-black.png", "alba-one-icon-white.png", "favicon.png"]) {
+      const bytes = fs.readFileSync(path.resolve(__dirname, `../public/brand/${f}`));
+      expect(bytes.subarray(1, 4).toString()).toBe("PNG");
+      expect(bytes.length).toBeGreaterThan(1000);
     }
   });
 

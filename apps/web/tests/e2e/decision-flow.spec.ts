@@ -26,7 +26,7 @@ test("EN full flow: create -> approve -> outcome -> steward write-back, no mocks
   await expect(page.getByTestId("decision-detail")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("#comparison-table-heading")).toBeVisible();
   await expect(page.getByText("awaiting_approval").first()).toBeVisible();
-  if (process.env.E2E_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.E2E_SCREENSHOT_DIR}/workspace-en.png`, fullPage: true });
+  if (process.env.E2E_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.E2E_SCREENSHOT_DIR}/workspace-en-light.png`, fullPage: true });
   const axe = await new AxeBuilder({ page }).analyze();
   expect(axe.violations).toEqual([]);
 
@@ -73,6 +73,30 @@ test("JA pages + KB search + quality render from real API with axe clean", async
   await page.goto("/ja/quality");
   await expect(page.getByText(/22 サーバー · 43 ツール/)).toBeVisible({ timeout: 30_000 });
   if (process.env.E2E_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.E2E_SCREENSHOT_DIR}/quality-ja.png`, fullPage: true });
+});
+
+
+test("theme toggle: dark mode persists, axe clean, screenshot", async ({ page }) => {
+  await page.goto("/en/login");
+  if (process.env.E2E_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.E2E_SCREENSHOT_DIR}/login-en.png`, fullPage: true });
+  await devLogin(page, "en", "theme-e2e", "analyst");
+  await expect(page.getByTestId("sidebar")).toBeVisible();
+  await page.locator('[data-theme-option="dark"]').click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("#question")).toBeVisible();
+  const axeDark = await new AxeBuilder({ page }).analyze();
+  expect(axeDark.violations).toEqual([]);
+  if (process.env.E2E_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.E2E_SCREENSHOT_DIR}/workspace-en-dark.png`, fullPage: true });
+  await page.locator('[data-theme-option="light"]').click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  const axeLight = await new AxeBuilder({ page }).analyze();
+  expect(axeLight.violations).toEqual([]);
+  // Cmd+K palette opens and navigates
+  await page.keyboard.press("Control+k");
+  await expect(page.getByPlaceholder(/Search pages and decisions/)).toBeVisible();
+  await page.keyboard.press("Escape");
 });
 
 test("unauthenticated proxy and pages require sign-in", async ({ page, request }) => {

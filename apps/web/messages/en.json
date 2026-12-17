@@ -232,6 +232,27 @@
     "qualityHint": "All numbers come from persisted spans and guardrail events for your tenant.",
     "approvalsHint": "Decisions awaiting a human approver. Separation of duties is enforced by the API.",
     "outcomesHint": "Review outcomes, then a different steward approves the lesson write-back.",
-    "loginHint": "Production uses OIDC. Local dev auth is labelled and only available in development/test."
+    "loginHint": "Production uses OIDC. Local dev auth is labelled and only available in development/test.",
+    "newDecision": "New decision",
+    "searchPlaceholder": "Search pages and decisions…",
+    "searchPalette": "Search",
+    "theme": "Theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "System",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "mainNav": "Main navigation",
+    "askPlaceholder": "Ask ALBA ONE what to decide…",
+    "attachUnavailable": "Attachments are not available yet",
+    "voiceUnavailable": "Voice input is not available yet",
+    "suggestionDelivery": "Prioritise tomorrow's TYO-OI-B3 delivery",
+    "suggestionVessel": "Allocate vessels for next week's berths",
+    "suggestionStaffing": "Plan staffing for the weekend shift",
+    "steps": "Steps",
+    "noSearchResults": "No results",
+    "decisionOs": "Decision OS"
   }
 }

@@ -23,46 +23,46 @@ export function ErrorBox({ error }: { error: unknown }) {
   if (error instanceof APIRequestError) {
     msg = error.status === 401 ? t("unauthorized") : `${error.status === 403 ? t("forbidden") + " " : ""}${locale === "ja" ? error.messageJa : error.messageEn}`;
   } else if (error instanceof Error) msg = error.message;
-  return <div role="alert" className="border border-quaternary-40 bg-neutral-surface p-4 text-sm text-quaternary-40">{msg}</div>;
+  return <div role="alert" className="rounded-lg border border-error bg-error-bg p-4 text-sm text-error">{msg}</div>;
 }
 
 export function Loading() {
   const t = useTranslations("app");
-  return <p role="status" className="p-4 text-sm text-neutral-muted">{t("loading")}</p>;
+  return <p role="status" className="p-4 text-sm text-muted">{t("loading")}</p>;
 }
 
 export function Empty({ text }: { text?: string }) {
   const t = useTranslations("app");
-  return <p className="border border-neutral-ruleLight bg-neutral-surfaceSubtle p-4 text-sm text-neutral-muted">{text ?? t("empty")}</p>;
+  return <p className="rounded-lg border border-dashed border-line bg-card p-4 text-sm text-muted">{text ?? t("empty")}</p>;
 }
 
 export function Badge({ children, tone = "neutral" }: { children: React.ReactNode; tone?: "neutral" | "primary" | "secondary" | "tertiary" | "alert" }) {
   const cls = {
-    neutral: "border-neutral-rule text-neutral-text",
-    primary: "border-primary-40 text-primary-40",
-    secondary: "border-secondary-40 text-secondary-40",
-    tertiary: "border-tertiary-40 text-tertiary-40",
-    alert: "border-quaternary-40 text-quaternary-40",
+    neutral: "bg-hoverbg text-muted",
+    primary: "bg-activebg text-ink",
+    secondary: "bg-success-bg text-success",
+    tertiary: "bg-warning-bg text-warning",
+    alert: "bg-error-bg text-error",
   }[tone];
-  return <span className={`inline-block border px-2 py-0.5 text-xs font-semibold ${cls}`}>{children}</span>;
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${cls}`}>{children}</span>;
 }
 
 export function Card({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
   return (
-    <section id={id} className="border border-neutral-ruleLight bg-neutral-surface p-5">
-      <h2 className="mb-3 font-display text-lg font-bold text-neutral-text">{title}</h2>
+    <section id={id} className="rounded-lg border border-line bg-card p-5 shadow-card sm:p-6">
+      <h2 className="mb-4 font-display text-lg font-semibold tracking-tight text-ink">{title}</h2>
       {children}
     </section>
   );
 }
 
 export function Json({ value }: { value: unknown }) {
-  return <pre tabIndex={0} className="max-h-64 overflow-auto whitespace-pre-wrap break-words bg-neutral-surfaceSubtle p-3 font-mono text-xs text-neutral-text">{JSON.stringify(value, null, 2)}</pre>;
+  return <pre tabIndex={0} className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-hoverbg p-3 font-mono text-xs leading-relaxed text-ink">{JSON.stringify(value, null, 2)}</pre>;
 }
 
-export const inputCls = "w-full border border-neutral-rule bg-neutral-surface px-3 py-2 text-sm text-neutral-text focus:border-primary-40 focus:outline-none";
-export const btnCls = "border border-primary-40 bg-primary-40 px-4 py-2 text-sm font-semibold text-neutral-surface disabled:opacity-50";
-export const btnGhostCls = "border border-neutral-rule bg-neutral-surface px-4 py-2 text-sm font-semibold text-neutral-text hover:border-primary-40 disabled:opacity-50";
+export const inputCls = "w-full rounded-md border border-line-strong bg-card px-3.5 py-2.5 text-sm text-ink placeholder:text-faint focus:border-brand focus:outline-none";
+export const btnCls = "inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-primarybg px-4 py-2 text-sm font-semibold text-primarytext hover:bg-primaryhover disabled:opacity-45";
+export const btnGhostCls = "inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-line-strong bg-card px-4 py-2 text-sm font-semibold text-ink hover:bg-hoverbg disabled:opacity-45";
 
 export function SignInGate({ session }: { session: SessionInfo | null }) {
   const t = useTranslations("app");
@@ -70,8 +70,8 @@ export function SignInGate({ session }: { session: SessionInfo | null }) {
   if (!session) return <Loading />;
   if (session.authenticated) return null;
   return (
-    <div className="border border-neutral-rule bg-neutral-surface p-6">
-      <p className="text-sm text-neutral-text">{t("signInRequired")}</p>
+    <div className="rounded-lg border border-line bg-card p-6 shadow-card">
+      <p className="text-sm text-ink">{t("signInRequired")}</p>
       <a className={`${btnCls} mt-4 inline-block`} href={`/${locale}/login`}>{t("login")}</a>
     </div>
   );

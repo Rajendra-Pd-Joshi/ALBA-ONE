@@ -7,7 +7,8 @@ import "../globals.css";
 import { routing } from "@/i18n/routing";
 import { isExplicitMockMode } from "@/lib/api/api";
 import { devAuthEnabled } from "@/lib/auth/session";
-import { SessionBadge } from "@/components/app/SessionBadge";
+import { THEME_INIT_SCRIPT } from "@/lib/theme";
+import { AppShell } from "@/components/app/AppShell";
 
 const zenKaku = Zen_Kaku_Gothic_New({ weight: ["400", "500", "700"], subsets: ["latin"], preload: false, variable: "--font-zen-kaku" });
 const manrope = Manrope({ weight: ["400", "500", "600", "700"], subsets: ["latin"], variable: "--font-manrope" });
@@ -16,6 +17,7 @@ const interTight = Inter_Tight({ weight: ["600", "700"], subsets: ["latin"], var
 export const metadata = {
   title: "ALBA ONE — Decision OS",
   description: "Enterprise Decision OS by ALBACONNECT Inc. / ALBACONNECTの意思決定OS",
+  icons: { icon: "/brand/favicon.png" },
 };
 
 export function generateStaticParams() {
@@ -29,53 +31,29 @@ export default async function LocaleLayout({ children, params }: { children: Rea
   const messages = await getMessages();
   const t = await getTranslations("app");
   const mocked = isExplicitMockMode();
-  const nav = [
-    ["", t("workspace")], ["/approvals", t("approvals")], ["/knowledge", t("knowledge")],
-    ["/outcomes", t("outcomes")], ["/quality", t("quality")],
-  ] as const;
   return (
-    <html lang={locale} data-mocked={mocked ? "true" : "false"} className={`${zenKaku.variable} ${manrope.variable} ${interTight.variable}`}>
-      <head><title>ALBA ONE — Decision OS</title><meta name="description" content="Enterprise Decision OS by ALBACONNECT Inc." /></head>
-      <body className="min-h-screen bg-neutral-surface font-sans text-neutral-text antialiased">
+    <html lang={locale} data-mocked={mocked ? "true" : "false"} suppressHydrationWarning
+      className={`${zenKaku.variable} ${manrope.variable} ${interTight.variable}`}>
+      <head>
+        <title>ALBA ONE — Decision OS</title>
+        <meta name="description" content="Enterprise Decision OS by ALBACONNECT Inc." />
+        <link rel="icon" href="/brand/favicon.png" />
+        {/* No-flash theme: sets data-theme before first paint */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-screen bg-bg font-sans text-ink antialiased">
         <NextIntlClientProvider messages={messages}>
           {mocked && (
-            <div role="status" data-testid="mock-data-banner" className="border-b border-tertiary-40 px-4 py-1 text-center text-[11px] font-semibold text-tertiary-40">
+            <div role="status" data-testid="mock-data-banner" className="border-b border-warning bg-warning-bg px-4 py-1 text-center text-[11px] font-semibold text-warning">
               デモデータ / Demo data (NEXT_PUBLIC_USE_MOCKS=true)
             </div>
           )}
           {devAuthEnabled() && (
-            <div role="status" data-testid="dev-auth-banner" className="border-b border-quaternary-40 px-4 py-1 text-center text-[11px] font-semibold text-quaternary-40">
+            <div role="status" data-testid="dev-auth-banner" className="border-b border-error bg-error-bg px-4 py-1 text-center text-[11px] font-semibold text-error">
               {t("devAuth")}
             </div>
           )}
-          <header className="sticky top-0 z-30 border-b border-neutral-ruleLight bg-neutral-surface">
-            <div className="mx-auto flex min-h-16 max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-2 lg:px-10">
-              <a href={`/${locale}`} className="flex items-center gap-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/brand/albaconnect-logo.svg" alt="ALBACONNECT — ALBA ONE" width={148} height={30} />
-              </a>
-              <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-4 text-sm font-medium">
-                {nav.map(([path, label]) => (
-                  <a key={path || "home"} href={`/${locale}${path}`} className="text-neutral-text hover:text-primary-40">{label}</a>
-                ))}
-              </nav>
-              <div className="flex items-center gap-4">
-                <div className="flex items-center gap-1.5 text-xs font-semibold">
-                  <a href="/en" className={locale === "en" ? "font-bold text-primary-40 underline" : "text-neutral-muted"}>EN</a>
-                  <span className="text-neutral-rule">/</span>
-                  <a href="/ja" className={locale === "ja" ? "font-bold text-primary-40 underline" : "text-neutral-muted"}>JP</a>
-                </div>
-                <SessionBadge />
-              </div>
-            </div>
-          </header>
-          <main>{children}</main>
-          <footer className="border-t border-neutral-ruleLight px-6 py-8 text-xs text-neutral-muted lg:px-10">
-            <div className="mx-auto flex max-w-7xl flex-wrap justify-between gap-3">
-              <span>© 2026 ALBACONNECT Inc. · ALBA ONE Decision OS</span>
-              <span>ISMS ISR016 (ISO/IEC 27001)</span>
-            </div>
-          </footer>
+          <AppShell>{children}</AppShell>
         </NextIntlClientProvider>
       </body>
     </html>

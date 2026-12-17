@@ -1,0 +1,127 @@
+/* ALBA ONE — Muse-like design tokens (APPROVED by Rajendra 2026-12-17, Step 3, 2026-12-17)
+   Estimated reconstruction, not extracted Muse source.
+   tailwind.config.ts maps colours/fonts/radius/shadow to these vars.
+   Brand: uploaded white-on-black ALBA ONE logo; #0052FF kept as small accent. */
+
+:root {
+  /* Typography */
+  --font-sans: "Manrope", "Zen Kaku Gothic New", system-ui, sans-serif;
+  --font-display: "Inter Tight", "Manrope", "Zen Kaku Gothic New", sans-serif;
+  --font-ja: "Zen Kaku Gothic New", "Manrope", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --text-caption: 0.6875rem;   /* 11 */
+  --text-meta: 0.75rem;        /* 12 */
+  --text-secondary: 0.8125rem; /* 13 */
+  --text-ui: 0.875rem;         /* 14 */
+  --text-body: 1rem;           /* 16 message/body */
+  --text-section: 1.125rem;    /* 18 */
+  --text-title: 1.5rem;        /* 24 */
+  --text-hero: 2rem;           /* 32 */
+  --leading-body: 1.55;
+  --leading-ui: 1.35;
+  --leading-heading: 1.2;
+  --tracking-heading: -0.01em;
+  --tracking-eyebrow: 0.04em;
+
+  /* Spacing (4px scale) */
+  --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem;
+  --space-4: 1rem; --space-6: 1.5rem; --space-8: 2rem; --space-12: 3rem;
+
+  /* Radius */
+  --radius-sm: 0.5rem;    /* 8 controls */
+  --radius-md: 0.75rem;   /* 12 cards/inputs */
+  --radius-lg: 1rem;      /* 16 panels */
+  --radius-xl: 1.25rem;   /* 20 composer/modals */
+  --radius-full: 999px;   /* chips, send, toggles */
+
+  /* Layout */
+  --sidebar-width: 17rem;        /* 272 */
+  --rail-width: 4rem;            /* 64 collapsed */
+  --topbar-height: 3.5rem;       /* 56 */
+  --content-chat: 50rem;         /* 800 centred column */
+  --content-wide: 72rem;         /* 1152 data pages */
+  --nav-item-height: 2.375rem;   /* 38 */
+
+  /* Motion */
+  --motion-fast: 140ms; --motion-base: 200ms; --motion-slow: 260ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Brand accent (small use only: links, focus, active markers) */
+  --brand: #0052ff;
+  --brand-text: #0052ff;
+  --brand-ink: #0b0c0e;
+
+  /* Light theme */
+  --bg: #fafaf8;
+  --bg-elevated: #ffffff;
+  --sidebar-bg: #f5f4f0;
+  --card-bg: #ffffff;
+  --bubble-user: #f0eee9;
+  --bubble-assistant: transparent;
+  --border: #e7e4dc;
+  --border-strong: #d8d3c8;
+  --text: #1c1b18;
+  --text-muted: #6f6a61;
+  --text-faint: #9a958a;
+  --hover: #eeece6;
+  --active: #e6e2d9;
+  --primary-bg: #1c1b18;
+  --primary-text: #ffffff;
+  --primary-hover: #33312c;
+  --focus-ring: #0052ff;
+  --success: #1f7a4d; --warning: #8f5e00; --error: #b3261e;
+  --success-bg: #e6f4ec; --warning-bg: #fdf3e0; --error-bg: #fdecea;
+  --shadow-card: 0 1px 2px rgb(28 27 24 / 0.04);
+  --shadow-popover: 0 8px 28px rgb(28 27 24 / 0.12);
+  --shadow-composer: 0 2px 12px rgb(28 27 24 / 0.06);
+  --scrim: rgb(28 27 24 / 0.4);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #1a1a19;
+  --bg-elevated: #222221;
+  --sidebar-bg: #111110;
+  --card-bg: #222221;
+  --bubble-user: #2c2c2a;
+  --bubble-assistant: transparent;
+  --border: #333331;
+  --border-strong: #454542;
+  --text: #f2f0ea;
+  --text-muted: #a8a29a;
+  --text-faint: #7d786f;
+  --hover: #262625;
+  --active: #30302e;
+  --primary-bg: #f2f0ea;
+  --primary-text: #1c1b18;
+  --primary-hover: #ffffff;
+  --focus-ring: #7aa7ff;
+  --brand-text: #7aa7ff;
+  --success: #4cc38a; --warning: #e3b341; --error: #f0837a;
+  --success-bg: #173326; --warning-bg: #3a2f14; --error-bg: #3d1f1c;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-popover: 0 8px 28px rgb(0 0 0 / 0.45);
+  --shadow-composer: 0 2px 12px rgb(0 0 0 / 0.35);
+  --scrim: rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
+
+/* System: JS sets data-theme from prefers-color-scheme when mode=system;
+   this block covers no-JS first paint. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1a1a19; --bg-elevated: #222221; --sidebar-bg: #111110;
+    --card-bg: #222221; --bubble-user: #2c2c2a; --border: #333331;
+    --border-strong: #454542; --text: #f2f0ea; --text-muted: #a8a29a;
+    --text-faint: #7d786f; --hover: #262625; --active: #30302e;
+    --primary-bg: #f2f0ea; --primary-text: #1c1b18; --primary-hover: #ffffff;
+    --focus-ring: #7aa7ff; --brand-text: #7aa7ff; --success: #4cc38a; --warning: #e3b341;
+    --error: #f0837a; --success-bg: #173326; --warning-bg: #3a2f14;
+    --error-bg: #3d1f1c; --scrim: rgb(0 0 0 / 0.6);
+    color-scheme: dark;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-fast: 0ms; --motion-base: 0ms; --motion-slow: 0ms; }
+}

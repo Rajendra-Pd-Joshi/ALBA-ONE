@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   createDecision, evalReports, guardrailEvents, isExplicitMockMode, kbDelete, kbDocuments, kbEntities,
@@ -8,14 +8,15 @@ import {
 } from "@/lib/api/api";
 import type { LanguageCode } from "@/lib/api/types";
 import { DecisionDetail } from "./DecisionDetail";
+import { IconMic, IconPaperclip, IconSend } from "./icons";
 import { Badge, btnCls, btnGhostCls, Card, Empty, ErrorBox, hasPerm, inputCls, Json, Loading, SignInGate, useAsync, useSession } from "./common";
 
-function Shell({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+function Shell({ title, hint, children, narrow = false }: { title: string; hint?: string; children: React.ReactNode; narrow?: boolean }) {
   return (
-    <div className="mx-auto max-w-7xl space-y-5 px-6 py-10 lg:px-10">
+    <div className={`mx-auto space-y-5 px-4 py-8 sm:px-6 lg:px-10 lg:py-10 ${narrow ? "max-w-chat" : "max-w-wide"}`}>
       <div>
-        <h1 className="font-display text-3xl font-bold text-neutral-text">{title}</h1>
-        {hint && <p className="mt-2 max-w-3xl text-sm text-neutral-muted">{hint}</p>}
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">{title}</h1>
+        {hint && <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">{hint}</p>}
       </div>
       {children}
     </div>
@@ -32,6 +33,10 @@ export function WorkspaceClient() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const list = useAsync(() => (session?.authenticated ? listDecisions() : Promise.resolve({ tenant_id: "", items: [] })), [session?.authenticated]);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("decision");
+    if (id) setSelected(id);
+  }, []);
   const canCreate = hasPerm(session, "decisions:create");
   const create = async () => {
     setBusy(true); setError(null);
@@ -41,33 +46,57 @@ export function WorkspaceClient() {
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
   return (
-    <Shell title={t("workspace")} hint={t("createHint")}>
+    <Shell title={t("workspace")} hint={t("createHint")} narrow>
       <SignInGate session={session} />
       {session?.authenticated && (
         <>
           <ErrorBox error={error ?? list.error} />
-          <Card title={t("createDecision")}>
-            {!canCreate && <p className="mb-3 text-sm text-quaternary-40">{t("forbidden")}</p>}
-            <label className="text-sm font-semibold" htmlFor="question">{t("question")}</label>
-            <textarea id="question" className={inputCls} rows={3} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={t("createHint")} />
-            <label className="mt-3 block text-sm font-semibold" htmlFor="workflow">{t("workflow")}</label>
-            <select id="workflow" className={`${inputCls} max-w-sm`} value={workflow} onChange={(e) => setWorkflow(e.target.value)}>
-              <option value="delivery_planning">{t("workflowDelivery")}</option>
-              <option value="vessel_allocation">{t("workflowVessel")}</option>
-              <option value="staffing">{t("workflowStaffing")}</option>
-              <option value="model_release">{t("workflowModel")}</option>
-              <option value="default">{t("workflowDefault")}</option>
-            </select>
-            <button className={`${btnCls} mt-4`} disabled={busy || !canCreate || !question.trim()} onClick={create}>{t("createDecision")}</button>
-          </Card>
+          <section id="new-decision" aria-label={t("createDecision")} className="rounded-xl border border-line-strong bg-card p-3 shadow-composer">
+            {!canCreate && <p className="mb-2 px-2 text-sm text-error">{t("forbidden")}</p>}
+            <label className="sr-only" htmlFor="question">{t("question")}</label>
+            <textarea id="question" rows={3} value={question} onChange={(e) => setQuestion(e.target.value)}
+              placeholder={t("askPlaceholder")}
+              className="w-full resize-none bg-transparent px-2 py-1.5 text-base leading-relaxed text-ink outline-none placeholder:text-faint" />
+            <div className="flex flex-wrap items-center gap-2 px-1 pt-1">
+              <button type="button" disabled title={t("attachUnavailable")} aria-label={t("attachUnavailable")}
+                className="flex h-9 w-9 items-center justify-center rounded-full text-muted opacity-50">
+                <IconPaperclip className="h-5 w-5" />
+              </button>
+              <label className="sr-only" htmlFor="workflow">{t("workflow")}</label>
+              <select id="workflow" value={workflow} onChange={(e) => setWorkflow(e.target.value)}
+                className="min-h-9 max-w-[220px] rounded-full border border-line bg-hoverbg px-3 py-1.5 text-sm font-medium text-ink">
+                <option value="delivery_planning">{t("workflowDelivery")}</option>
+                <option value="vessel_allocation">{t("workflowVessel")}</option>
+                <option value="staffing">{t("workflowStaffing")}</option>
+                <option value="model_release">{t("workflowModel")}</option>
+                <option value="default">{t("workflowDefault")}</option>
+              </select>
+              <span className="flex-1" />
+              <button type="button" disabled title={t("voiceUnavailable")} aria-label={t("voiceUnavailable")}
+                className="flex h-9 w-9 items-center justify-center rounded-full text-muted opacity-50">
+                <IconMic className="h-5 w-5" />
+              </button>
+              <button type="button" aria-label={t("createDecision")} title={t("createDecision")}
+                disabled={busy || !canCreate || !question.trim()} onClick={create}
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-primarybg text-primarytext hover:bg-primaryhover disabled:opacity-40">
+                <IconSend className="h-5 w-5" />
+              </button>
+            </div>
+          </section>
+          <div className="flex flex-wrap gap-2">
+            {([[t("suggestionDelivery"), "delivery_planning"], [t("suggestionVessel"), "vessel_allocation"], [t("suggestionStaffing"), "staffing"]] as const).map(([label, wf]) => (
+              <button key={wf} type="button" onClick={() => { setQuestion(label); setWorkflow(wf); }}
+                className="rounded-full border border-line bg-card px-3.5 py-2 text-sm text-muted shadow-card hover:bg-hoverbg hover:text-ink">{label}</button>
+            ))}
+          </div>
           <Card title={t("history")}>
             {list.loading ? <Loading /> : !list.data?.items.length ? <Empty text={t("noDecisions")} /> : (
-              <ul className="divide-y divide-neutral-ruleLight">
+              <ul className="divide-y divide-line">
                 {list.data.items.map((d) => (
-                  <li key={d.decision_id} className="flex flex-wrap items-center gap-3 py-3">
+                  <li key={d.decision_id} className="flex flex-wrap items-center gap-3 rounded-md px-2 py-3 hover:bg-hoverbg">
                     <Badge tone="primary">{d.state}</Badge>
-                    <button className="text-left text-sm font-semibold text-primary-40 underline" onClick={() => setSelected(d.decision_id)}>{d.question}</button>
-                    <span className="font-mono text-xs text-neutral-muted">{d.decision_id} · {d.workflow}</span>
+                    <button className="text-left text-sm font-semibold text-brand underline-offset-4 hover:underline" onClick={() => setSelected(d.decision_id)}>{d.question}</button>
+                    <span className="font-mono text-xs text-muted">{d.decision_id} · {d.workflow}</span>
                   </li>
                 ))}
               </ul>
@@ -93,11 +122,11 @@ export function ApprovalsClient() {
         <ErrorBox error={list.error} />
         <Card title={t("pendingApprovals")}>
           {list.loading ? <Loading /> : pending.length === 0 ? <Empty /> : (
-            <ul className="divide-y divide-neutral-ruleLight">{pending.map((d) => (
-              <li key={d.decision_id} className="flex flex-wrap items-center gap-3 py-3">
+            <ul className="divide-y divide-line">{pending.map((d) => (
+              <li key={d.decision_id} className="flex flex-wrap items-center gap-3 rounded-md px-2 py-3 hover:bg-hoverbg">
                 <Badge tone="alert">{d.state}</Badge>
-                <button className="text-left text-sm font-semibold text-primary-40 underline" onClick={() => setSelected(d.decision_id)}>{d.question}</button>
-                <span className="font-mono text-xs text-neutral-muted">{d.requester_id}</span>
+                <button className="text-left text-sm font-semibold text-brand underline-offset-4 hover:underline" onClick={() => setSelected(d.decision_id)}>{d.question}</button>
+                <span className="font-mono text-xs text-muted">{d.requester_id}</span>
               </li>))}</ul>
           )}
         </Card>
@@ -146,7 +175,7 @@ export function KnowledgeClient() {
       <SignInGate session={session} />
       {session?.authenticated && <>
         <ErrorBox error={error ?? status.error ?? docs.error ?? entities.error} />
-        {notice && <p role="status" className="border border-secondary-40 p-3 text-sm text-secondary-40">✓ {notice}</p>}
+        {notice && <p role="status" className="rounded-lg border border-success bg-success-bg p-3 text-sm text-success">✓ {notice}</p>}
         <Card title={t("kbStatus")}>{status.loading ? <Loading /> : <Json value={status.data} />}</Card>
         <Card title={t("search")}>
           <label className="text-sm font-semibold" htmlFor="kb-query">{t("searchQuery")}</label>
@@ -158,17 +187,17 @@ export function KnowledgeClient() {
           <button className={`${btnCls} mt-4`} disabled={!query.trim()} onClick={search}>{t("search")}</button>
           {hits && <div className="mt-4"><h3 className="font-bold">{t("searchResults")}: {hits.length}</h3>
             {hits.length === 0 ? <Empty /> : <ul className="mt-2 space-y-3">{hits.map((h, i) => (
-              <li key={i} className="border border-neutral-ruleLight p-3 text-sm">
+              <li key={i} className="rounded-lg border border-line bg-card p-3 text-sm shadow-card">
                 <div className="flex flex-wrap gap-2"><Badge tone="secondary">{String(h.chunk_id ?? "")}</Badge>
                 <Badge>{h.is_synthetic ? t("synthetic") : t("realData")}</Badge>
                 <Badge>{t("score")}: {String(h.score ?? "")}</Badge></div>
                 <p className="mt-2">{String(h.text ?? "")}</p>
-                <p className="mt-1 font-mono text-xs text-neutral-muted">{t("provenance")}: {String(h.document_id ?? "")} · {String(h.source_table ?? "")} · {(h.acl_tags as string[] | undefined)?.join(", ")}</p>
+                <p className="mt-1 font-mono text-xs text-muted">{t("provenance")}: {String(h.document_id ?? "")} · {String(h.source_table ?? "")} · {(h.acl_tags as string[] | undefined)?.join(", ")}</p>
               </li>))}</ul>}
           </div>}
         </Card>
         <Card title={t("ingest")}>
-          {!canWrite && <p className="mb-3 text-sm text-quaternary-40">{t("forbidden")}</p>}
+          {!canWrite && <p className="mb-3 text-sm text-error">{t("forbidden")}</p>}
           <label className="text-sm font-semibold" htmlFor="doc-title">{t("title")}</label>
           <input id="doc-title" className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} />
           <label className="mt-3 block text-sm font-semibold" htmlFor="doc-entity">{t("entityType")}</label>
@@ -179,11 +208,11 @@ export function KnowledgeClient() {
         </Card>
         <Card title={t("documents")}>
           {docs.loading ? <Loading /> : !docs.data?.documents.length ? <Empty /> : (
-            <ul className="divide-y divide-neutral-ruleLight">{docs.data.documents.slice(0, 100).map((d) => (
+            <ul className="divide-y divide-line">{docs.data.documents.slice(0, 100).map((d) => (
               <li key={d.document_id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
                 <Badge>{d.is_synthetic ? t("synthetic") : t("realData")}</Badge>
                 <span className="font-semibold">{d.title}</span>
-                <span className="font-mono text-xs text-neutral-muted">{d.entity_type} · {d.lang} · {d.embedding_mode ?? ""}</span>
+                <span className="font-mono text-xs text-muted">{d.entity_type} · {d.lang} · {d.embedding_mode ?? ""}</span>
                 {canWrite && <button className={btnGhostCls} onClick={() => remove(d.document_id)}>{t("delete")}</button>}
               </li>))}</ul>
           )}
@@ -233,15 +262,15 @@ export function OutcomesClient() {
       <SignInGate session={session} />
       {session?.authenticated && <>
         <ErrorBox error={error ?? list.error} />
-        {notice && <p role="status" className="border border-secondary-40 p-3 text-sm text-secondary-40">✓ {notice}</p>}
+        {notice && <p role="status" className="rounded-lg border border-success bg-success-bg p-3 text-sm text-success">✓ {notice}</p>}
         <Card title={t("qualitySummary")}><Json value={stats.data} /></Card>
         <Card title={t("outcomes")}>
           {list.loading ? <Loading /> : !list.data?.items.length ? <Empty /> : (
-            <ul className="divide-y divide-neutral-ruleLight">{list.data.items.map((o) => (
+            <ul className="divide-y divide-line">{list.data.items.map((o) => (
               <li key={o.outcome_id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
                 <Badge tone="primary">{o.proposed_lesson?.status ?? ""}</Badge>
-                <button className="font-semibold text-primary-40 underline" onClick={() => { setSelected(o.outcome_id); setLessonJa(o.proposed_lesson.statement_ja); setLessonEn(o.proposed_lesson.statement_en); }}>{o.outcome_id}</button>
-                <span className="font-mono text-xs text-neutral-muted">{o.decision_id} · {o.reviewer_id}</span>
+                <button className="font-semibold text-brand underline-offset-4 hover:underline" onClick={() => { setSelected(o.outcome_id); setLessonJa(o.proposed_lesson.statement_ja); setLessonEn(o.proposed_lesson.statement_en); }}>{o.outcome_id}</button>
+                <span className="font-mono text-xs text-muted">{o.decision_id} · {o.reviewer_id}</span>
               </li>))}</ul>
           )}
         </Card>
@@ -250,7 +279,7 @@ export function OutcomesClient() {
             <h3 id="outcome-stage1-heading" className="font-bold">{t("outcome")}: {outcome.outcome_id}</h3>
             <p className="mt-2 text-sm">{outcome.variance_reason}</p>
             <Json value={{ actual_kpis: outcome.actual_kpis, actual_vs_predicted: outcome.actual_vs_predicted, hypothesis_outcomes: outcome.hypothesis_outcomes }} />
-            {!canWriteback && <p className="mt-3 text-sm text-quaternary-40">{t("forbidden")}</p>}
+            {!canWriteback && <p className="mt-3 text-sm text-error">{t("forbidden")}</p>}
             <label className="mt-4 block text-sm font-semibold" htmlFor="lesson-ja">{t("lessonJa")}</label>
             <textarea id="lesson-ja" className={inputCls} rows={3} value={lessonJa} onChange={(e) => setLessonJa(e.target.value)} />
             <label className="mt-3 block text-sm font-semibold" htmlFor="lesson-en">{t("lessonEn")}</label>
@@ -262,11 +291,11 @@ export function OutcomesClient() {
           </Card>
         )}
         <Card title={t("memoryContext")}>
-          <p className="mb-2 font-mono text-xs text-neutral-muted">{t("mode")}: {memory.data?.memory_mode ?? ""}</p>
+          <p className="mb-2 font-mono text-xs text-muted">{t("mode")}: {memory.data?.memory_mode ?? ""}</p>
           {!memory.data?.items.length ? <Empty /> : <ul className="space-y-2 text-sm">{memory.data.items.map((m, i) => (
-            <li key={i} className="border border-neutral-ruleLight p-3">
+            <li key={i} className="rounded-lg border border-line bg-card p-3">
               <p>{String(m.text ?? m.content ?? "")}</p>
-              <p className="mt-1 font-mono text-xs text-neutral-muted">{t("provenance")}: {String(m.provider ?? "")} · {String(m.source_decision_id ?? "")} · {String(m.source_outcome_id ?? "")}</p>
+              <p className="mt-1 font-mono text-xs text-muted">{t("provenance")}: {String(m.provider ?? "")} · {String(m.source_decision_id ?? "")} · {String(m.source_outcome_id ?? "")}</p>
             </li>))}</ul>}
         </Card>
       </>}
@@ -287,7 +316,7 @@ export function QualityClient() {
   const latency = (o.latency ?? {}) as Record<string, unknown>;
   const q = (quality.data ?? {}) as Record<string, unknown>;
   const stat = (label: string, value: unknown) => (
-    <div className="border border-neutral-ruleLight p-4"><div className="text-xs font-semibold uppercase tracking-wide text-neutral-muted">{label}</div>
+    <div className="rounded-lg border border-line bg-card p-4"><div className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</div>
     <div className="mt-1 font-display text-2xl font-bold tabular-nums">{value === undefined || value === null ? "-" : String(value)}</div></div>
   );
   return (
@@ -309,21 +338,21 @@ export function QualityClient() {
           {!tools.data ? <Empty text={t("forbidden")} /> : <>
             <p className="text-sm font-semibold">{tools.data.server_count} {t("servers")} · {tools.data.tool_count} {t("toolsCount")}</p>
             <ul className="mt-3 grid gap-2 md:grid-cols-2">{tools.data.servers.map((s, i) => (
-              <li key={i} className="border border-neutral-ruleLight p-3 text-sm">
+              <li key={i} className="rounded-lg border border-line bg-card p-3 text-sm shadow-card">
                 <span className="font-mono font-semibold">{String(s.name ?? s.server_name ?? "")}</span>
-                <span className="text-neutral-muted"> · {String(s.profile ?? "")} · {String(s.port ?? "")}</span>
+                <span className="text-muted"> · {String(s.profile ?? "")} · {String(s.port ?? "")}</span>
               </li>))}</ul>
           </>}
         </Card>
         <Card title={t("evals")}>
-          <p className="mb-3 text-sm text-neutral-muted">{t("evalsPending")}</p>
+          <p className="mb-3 text-sm text-muted">{t("evalsPending")}</p>
           {!evals.data ? <Empty text={t("forbidden")} /> : <>
             <p className="text-sm font-semibold">{evals.data.report_count} reports</p>
             <ul className="mt-3 space-y-2">
               {(evals.data.summary ?? []).map((r, i) => (
-                <li key={i} className="border border-neutral-ruleLight p-3 text-sm">
+                <li key={i} className="rounded-lg border border-line bg-card p-3 text-sm shadow-card">
                   <span className="font-mono font-semibold">{String(r.suite ?? r.filename ?? "")}</span>
-                  <span className="text-neutral-muted"> · {String(r.generated_at_utc ?? "")} · git {String(r.git_head ?? "")}</span>
+                  <span className="text-muted"> · {String(r.generated_at_utc ?? "")} · git {String(r.git_head ?? "")}</span>
                   <div className="mt-1 font-mono text-xs">{JSON.stringify(r.metrics ?? {})}{r.statement ? ` · ${String(r.statement)}` : ""}</div>
                 </li>))}
             </ul>
@@ -349,15 +378,20 @@ export function LoginClient({ devAuth, mock }: { devAuth: boolean; mock: boolean
     window.location.href = `/${locale}`;
   };
   return (
-    <Shell title={t("login")} hint={t("loginHint")}>
+    <Shell title={t("login")} hint={t("loginHint")} narrow>
+      <div className="flex flex-col items-center rounded-xl bg-black px-6 py-10 text-center shadow-card">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/alba-one-logo-white.png" alt="ALBA ONE" width={320} height={68} className="h-auto w-64 max-w-full sm:w-80" />
+        <p className="mt-4 text-sm text-white/70">{t("decisionOs")}</p>
+      </div>
       <ErrorBox error={error} />
-      {mock && <p role="status" className="border border-tertiary-40 p-3 text-sm text-tertiary-40">{t("mockDemo")}</p>}
+      {mock && <p role="status" className="rounded-lg border border-warning bg-warning-bg p-3 text-sm text-warning">{t("mockDemo")}</p>}
       <Card title={t("oidcSignIn")}>
         <a className={`${btnCls} inline-block`} href={`/api/auth/login?locale=${locale}`}>{t("oidcSignIn")}</a>
       </Card>
       {devAuth && (
         <Card title={t("devSignIn")}>
-          <p role="status" className="mb-4 border border-quaternary-40 p-3 text-sm text-quaternary-40">{t("devAuth")}</p>
+          <p role="status" className="mb-4 rounded-lg border border-error bg-error-bg p-3 text-sm text-error">{t("devAuth")}</p>
           <label className="text-sm font-semibold" htmlFor="dev-user">{t("devUser")}</label>
           <input id="dev-user" className={inputCls} value={userId} onChange={(e) => setUserId(e.target.value)} />
           <label className="mt-3 block text-sm font-semibold" htmlFor="dev-tenant">{t("devTenant")}</label>
@@ -369,7 +403,7 @@ export function LoginClient({ devAuth, mock }: { devAuth: boolean; mock: boolean
           <button className={`${btnCls} mt-4`} onClick={devLogin}>{t("devSignIn")}</button>
         </Card>
       )}
-      {isExplicitMockMode() && <p className="text-sm text-neutral-muted">{t("mockDemo")}</p>}
+      {isExplicitMockMode() && <p className="text-sm text-muted">{t("mockDemo")}</p>}
     </Shell>
   );
 }

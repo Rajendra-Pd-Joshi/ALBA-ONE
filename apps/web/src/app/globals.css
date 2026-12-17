@@ -1,12 +1,30 @@
+@import "./design-tokens.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+html { scroll-behavior: smooth; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--motion-base) var(--ease-out), color var(--motion-base) var(--ease-out);
+}
+::selection { background: var(--active); }
 :focus-visible {
-  outline: 2px solid #0052FF;
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-body { font-variant-numeric: tabular-nums; }
+button, a, input, select, textarea, summary {
+  transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out);
+}
+button:active:not(:disabled), a:active { transform: scale(0.98); }
+button:disabled { cursor: not-allowed; }
 @media (max-width: 640px) {
   table { display: block; overflow-x: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

@@ -232,6 +232,27 @@
     "qualityHint": "数値はすべてテナントの保存済みスパンとガードレールイベントから取得します。",
     "approvalsHint": "人間の承認待ち意思決定です。職務分掌はAPIで強制されます。",
     "outcomesHint": "成果をレビューし、別のスチュワードが教訓の書き戻しを承認します。",
-    "loginHint": "本番はOIDCを使います。ローカル開発認証は表示付きで開発/テストのみ利用できます。"
+    "loginHint": "本番はOIDCを使います。ローカル開発認証は表示付きで開発/テストのみ利用できます。",
+    "newDecision": "新しい意思決定",
+    "searchPlaceholder": "ページと意思決定を検索…",
+    "searchPalette": "検索",
+    "theme": "テーマ",
+    "themeLight": "ライト",
+    "themeDark": "ダーク",
+    "themeSystem": "システム",
+    "collapseSidebar": "サイドバーを折りたたむ",
+    "expandSidebar": "サイドバーを開く",
+    "openMenu": "メニューを開く",
+    "closeMenu": "メニューを閉じる",
+    "mainNav": "メインナビゲーション",
+    "askPlaceholder": "ALBA ONEに意思決定を相談…",
+    "attachUnavailable": "添付はまだ利用できません",
+    "voiceUnavailable": "音声入力はまだ利用できません",
+    "suggestionDelivery": "明日のTYO-OI-B3配送を優先する",
+    "suggestionVessel": "来週のバースに船舶を割り当てる",
+    "suggestionStaffing": "週末シフトの人員を計画する",
+    "steps": "ステップ",
+    "noSearchResults": "結果がありません",
+    "decisionOs": "意思決定OS"
   }
 }
