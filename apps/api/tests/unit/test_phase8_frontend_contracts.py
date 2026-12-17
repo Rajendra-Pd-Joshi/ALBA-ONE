@@ -81,9 +81,13 @@ class TestPhase8FrontendContracts(unittest.TestCase):
         self.assertEqual(en["action_bar"]["request_more_evidence"], "Request more evidence")
 
     def test_openapi_schema_dts_and_mocks_match_backend_enums_and_states(self) -> None:
+        # Step 9: schema.d.ts is generated from OpenAPI (paths/components);
+        # domain enums live in types.ts. Both must stay in sync.
         schema_dts = (self.web_dir / "src" / "lib" / "api" / "schema.d.ts").read_text(
             encoding="utf-8"
-        )
+        ) + (self.web_dir / "src" / "lib" / "api" / "types.ts").read_text(encoding="utf-8")
+        for path in ("/api/v1/me", "/api/v1/decisions", "/api/v1/outcomes", "/api/v1/memory"):
+            self.assertIn(path, schema_dts)
         for verdict in (
             "recommend_approve",
             "recommend_approve_with_conditions",
@@ -110,15 +114,20 @@ class TestPhase8FrontendContracts(unittest.TestCase):
         self.assertIn("assertProductionBuildRejectsMocks", next_cfg)
         self.assertIn("NEXT_PUBLIC_USE_MOCKS", next_cfg)
 
-        ws_tsx = (
-            self.web_dir / "src" / "components" / "decision" / "DecisionWorkspace.tsx"
-        ).read_text(encoding="utf-8")
-        idx_summary = ws_tsx.index("ai-recommendation-heading")
-        idx_gates = ws_tsx.index("gates-banner-heading")
+        # Step 9: real-API DecisionDetail order — recommendation/gates,
+        # comparison table, hypotheses, then human approval actions.
+        ws_tsx = (self.web_dir / "src" / "components" / "app" / "DecisionDetail.tsx").read_text(
+            encoding="utf-8"
+        )
+        idx_summary = ws_tsx.index('t("recommendation")')
+        idx_gates = ws_tsx.index('t("gates")')
         idx_table = ws_tsx.index("<ComparisonTable")
-        idx_hyps = ws_tsx.index("<details")
-        idx_action = ws_tsx.index("<StickyActionBar")
+        idx_hyps = ws_tsx.index('t("hypotheses")')
+        idx_action = ws_tsx.index('t("approvals")')
         self.assertTrue(idx_summary < idx_gates < idx_table < idx_hyps < idx_action)
+        # Normal pages must not seed from mocks (explicit demo mode only).
+        for page in (self.web_dir / "src" / "app" / "[locale]").rglob("page.tsx"):
+            self.assertNotIn("MOCK_", page.read_text(encoding="utf-8"), str(page))
 
 
 if __name__ == "__main__":

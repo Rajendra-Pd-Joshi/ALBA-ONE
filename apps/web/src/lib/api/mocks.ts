@@ -9,7 +9,7 @@
  *   4. `model_release` (LLM Checkpoint Promotion & p95 Latency/Safety Gates)
  */
 
-import type { DecisionRecord, OutcomeRecordResponse } from "./schema";
+import type { DecisionRecord, OutcomeRecordResponse } from "./types";
 
 export const MOCK_DECISIONS: Record<string, DecisionRecord> = {
   dec_mock_gates_ja: {

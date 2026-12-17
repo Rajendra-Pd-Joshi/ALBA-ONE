@@ -41,6 +41,7 @@ from alba_one.schemas.api import (
     CreateDecisionRequest,
     DecisionListResponse,
     DecisionRecordResponse,
+    OutcomeListResponse,
     OutcomeRecordResponse,
     OutcomeStatsResponse,
     OutcomeSubmitRequest,
@@ -563,6 +564,22 @@ async def submit_outcome_endpoint(
     )
     await session.commit()
     return outcome
+
+
+@router.get("/api/v1/outcomes", response_model=OutcomeListResponse)
+async def list_outcomes_endpoint(
+    tenant: TenantContext = Depends(get_tenant_context),
+    user: UserContext = Depends(require_permission("outcomes:read")),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """List outcome reviews for the tenant (Outcome Review page, Step 9)."""
+    items = await repo.list_outcome_records(session, tenant_id=tenant.tenant_id)
+    # Seeded demo outcome rows are sparse; normalise envelope fields.
+    for item in items:
+        item.setdefault("tenant_id", tenant.tenant_id)
+        item.setdefault("reviewer_id", "seed_demo")
+        item.setdefault("proposed_lesson", {})
+    return {"tenant_id": tenant.tenant_id, "user_id": user.user_id, "items": items}
 
 
 @router.get("/api/v1/outcomes/stats", response_model=OutcomeStatsResponse)

@@ -1,5 +1,5 @@
 import React from "react";
-import type { ComparisonCell, ComparisonTable as ComparisonTableType, LanguageCode } from "@/lib/api/schema";
+import type { ComparisonCell, ComparisonTable as ComparisonTableType, LanguageCode } from "@/lib/api/types";
 
 interface ComparisonTableProps {
   table: ComparisonTableType;

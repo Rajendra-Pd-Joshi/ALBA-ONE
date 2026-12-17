@@ -1,0 +1,2759 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "ALBA ONE — Decision OS API",
+  "description": "Enterprise Decision OS (意思決定OS) by ALBACONNECT Inc.",
+  "version": "1.0.0"
+ },
+ "paths": {
+  "/health": {
+   "get": {
+    "tags": [
+     "health"
+    ],
+    "summary": "Health Liveness",
+    "description": "Fast liveness and configuration sanity endpoint.",
+    "operationId": "health_liveness_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Health Liveness Health Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/health": {
+   "get": {
+    "tags": [
+     "health"
+    ],
+    "summary": "Health Liveness",
+    "description": "Fast liveness and configuration sanity endpoint.",
+    "operationId": "health_liveness_api_v1_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Health Liveness Api V1 Health Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/health/deep": {
+   "get": {
+    "tags": [
+     "health"
+    ],
+    "summary": "Health Deep",
+    "description": "Deep dependency health report for Postgres, Redis, Pinecone, Bedrock, and all models.",
+    "operationId": "health_deep_health_deep_get",
+    "parameters": [
+     {
+      "name": "live_network",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Override STARTUP_PING_ENABLED to force live network pings to Pinecone/Bedrock/Gateway",
+       "title": "Live Network"
+      },
+      "description": "Override STARTUP_PING_ENABLED to force live network pings to Pinecone/Bedrock/Gateway"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Health Deep Health Deep Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/health/deep": {
+   "get": {
+    "tags": [
+     "health"
+    ],
+    "summary": "Health Deep",
+    "description": "Deep dependency health report for Postgres, Redis, Pinecone, Bedrock, and all models.",
+    "operationId": "health_deep_api_v1_health_deep_get",
+    "parameters": [
+     {
+      "name": "live_network",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Override STARTUP_PING_ENABLED to force live network pings to Pinecone/Bedrock/Gateway",
+       "title": "Live Network"
+      },
+      "description": "Override STARTUP_PING_ENABLED to force live network pings to Pinecone/Bedrock/Gateway"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Health Deep Api V1 Health Deep Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/kb/status": {
+   "get": {
+    "tags": [
+     "kb"
+    ],
+    "summary": "Get Kb Status",
+    "operationId": "get_kb_status_api_v1_kb_status_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KBStatusResponse"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/kb/status": {
+   "get": {
+    "tags": [
+     "kb"
+    ],
+    "summary": "Get Kb Status",
+    "operationId": "get_kb_status_api_kb_status_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KBStatusResponse"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/kb/documents": {
+   "get": {
+    "tags": [
+     "kb"
+    ],
+    "summary": "List Kb Documents",
+    "operationId": "list_kb_documents_api_v1_kb_documents_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response List Kb Documents Api V1 Kb Documents Get"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "kb"
+    ],
+    "summary": "Ingest Kb Document",
+    "operationId": "ingest_kb_document_api_v1_kb_documents_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KBIngestRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Ingest Kb Document Api V1 Kb Documents Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/kb/documents/{document_id}": {
+   "delete": {
+    "tags": [
+     "kb"
+    ],
+    "summary": "Delete Kb Document",
+    "operationId": "delete_kb_document_api_v1_kb_documents__document_id__delete",
+    "parameters": [
+     {
+      "name": "document_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Delete Kb Document Api V1 Kb Documents  Document Id  Delete"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/kb/search": {
+   "post": {
+    "tags": [
+     "kb"
+    ],
+    "summary": "Search Kb",
+    "operationId": "search_kb_api_v1_kb_search_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KBSearchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Search Kb Api V1 Kb Search Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/kb/entities": {
+   "get": {
+    "tags": [
+     "kb"
+    ],
+    "summary": "List Kb Entities",
+    "operationId": "list_kb_entities_api_v1_kb_entities_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KBEntitiesResponse"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "kb"
+    ],
+    "summary": "Upsert Kb Entity",
+    "operationId": "upsert_kb_entity_api_v1_kb_entities_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KBEntityRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Upsert Kb Entity Api V1 Kb Entities Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/kb/entities": {
+   "get": {
+    "tags": [
+     "kb"
+    ],
+    "summary": "List Kb Entities",
+    "operationId": "list_kb_entities_api_kb_entities_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KBEntitiesResponse"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/kb/reindex": {
+   "post": {
+    "tags": [
+     "kb"
+    ],
+    "summary": "Trigger Kb Reindex",
+    "description": "Re-index the labelled synthetic demo seed + ontology (admin, idempotent).",
+    "operationId": "trigger_kb_reindex_api_v1_kb_reindex_post",
+    "parameters": [
+     {
+      "name": "mode",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "pattern": "^(full|incremental)$",
+       "default": "full",
+       "title": "Mode"
+      }
+     },
+     {
+      "name": "dry_run",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Dry Run"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KBReindexResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/kb/reindex": {
+   "post": {
+    "tags": [
+     "kb"
+    ],
+    "summary": "Trigger Kb Reindex",
+    "description": "Re-index the labelled synthetic demo seed + ontology (admin, idempotent).",
+    "operationId": "trigger_kb_reindex_api_kb_reindex_post",
+    "parameters": [
+     {
+      "name": "mode",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "pattern": "^(full|incremental)$",
+       "default": "full",
+       "title": "Mode"
+      }
+     },
+     {
+      "name": "dry_run",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Dry Run"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KBReindexResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tools": {
+   "get": {
+    "tags": [
+     "tools"
+    ],
+    "summary": "List Mcp Tools",
+    "description": "Return all registered MCP servers and tools with class (`read` | `write` | `external`) and profile.",
+    "operationId": "list_mcp_tools_api_tools_get",
+    "parameters": [
+     {
+      "name": "profile",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Filter by profile: core|domain|external|all",
+       "title": "Profile"
+      },
+      "description": "Filter by profile: core|domain|external|all"
+     },
+     {
+      "name": "agent_role",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Filter by agent allowlist",
+       "title": "Agent Role"
+      },
+      "description": "Filter by agent allowlist"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response List Mcp Tools Api Tools Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/tools": {
+   "get": {
+    "tags": [
+     "tools"
+    ],
+    "summary": "List Mcp Tools",
+    "description": "Return all registered MCP servers and tools with class (`read` | `write` | `external`) and profile.",
+    "operationId": "list_mcp_tools_api_v1_tools_get",
+    "parameters": [
+     {
+      "name": "profile",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Filter by profile: core|domain|external|all",
+       "title": "Profile"
+      },
+      "description": "Filter by profile: core|domain|external|all"
+     },
+     {
+      "name": "agent_role",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Filter by agent allowlist",
+       "title": "Agent Role"
+      },
+      "description": "Filter by agent allowlist"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response List Mcp Tools Api V1 Tools Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/decisions": {
+   "get": {
+    "tags": [
+     "decisions",
+     "approvals",
+     "outcomes"
+    ],
+    "summary": "List Decisions Endpoint",
+    "description": "List decisions scoped to the caller's tenant (DB query, tenant-filtered).",
+    "operationId": "list_decisions_endpoint_api_v1_decisions_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DecisionListResponse"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "decisions",
+     "approvals",
+     "outcomes"
+    ],
+    "summary": "Create Decision Endpoint",
+    "description": "Run the LangGraph decision graph to its first interrupt and persist.\n\nNormal questions pause at the HITL approval interrupt\n(``awaiting_approval``); ambiguous questions pause earlier at the\nclarification interrupt (``clarifying``) — see the clarify endpoint.\nCheckpoint thread_id == decision_id, so resume survives restart.",
+    "operationId": "create_decision_endpoint_api_v1_decisions_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateDecisionRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DecisionRecordResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/decisions/{decision_id}": {
+   "get": {
+    "tags": [
+     "decisions",
+     "approvals",
+     "outcomes"
+    ],
+    "summary": "Get Decision Endpoint",
+    "operationId": "get_decision_endpoint_api_v1_decisions__decision_id__get",
+    "parameters": [
+     {
+      "name": "decision_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Decision Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DecisionRecordResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/decisions/{decision_id}/clarify": {
+   "post": {
+    "tags": [
+     "decisions",
+     "approvals",
+     "outcomes"
+    ],
+    "summary": "Clarify Decision Endpoint",
+    "description": "Answer the clarification interrupt; graph resumes to HITL approval.",
+    "operationId": "clarify_decision_endpoint_api_v1_decisions__decision_id__clarify_post",
+    "parameters": [
+     {
+      "name": "decision_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Decision Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClarifyDecisionRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DecisionRecordResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/decisions/{decision_id}/events": {
+   "get": {
+    "tags": [
+     "decisions",
+     "approvals",
+     "outcomes"
+    ],
+    "summary": "Decision Events Endpoint",
+    "description": "SSE stream of graph progress events (frontend ``sse.ts`` contract).\n\nEvents are the persisted ``graph_events`` (schema_version 1.0,\nevent_type state_changed/outbox_resumed/guardrail_alert). Replays from\n``Last-Event-ID``, then follows new events by polling the DB record\n(bounded to ~30s per connection; the client reconnects with backoff).\n``?follow=false`` returns the replay only and closes (tests/tools).",
+    "operationId": "decision_events_endpoint_api_v1_decisions__decision_id__events_get",
+    "parameters": [
+     {
+      "name": "decision_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Decision Id"
+      }
+     },
+     {
+      "name": "follow",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": true,
+       "title": "Follow"
+      }
+     },
+     {
+      "name": "Last-Event-ID",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Last-Event-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/approvals/{decision_id}/decide": {
+   "post": {
+    "tags": [
+     "decisions",
+     "approvals",
+     "outcomes"
+    ],
+    "summary": "Decide Approval Endpoint",
+    "description": "Record a human approval; approval + outbox + state persist atomically.",
+    "operationId": "decide_approval_endpoint_api_v1_approvals__decision_id__decide_post",
+    "parameters": [
+     {
+      "name": "decision_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Decision Id"
+      }
+     },
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ApprovalDecisionRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApprovalDecisionResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/decisions/{decision_id}/outcomes": {
+   "post": {
+    "tags": [
+     "decisions",
+     "approvals",
+     "outcomes"
+    ],
+    "summary": "Submit Outcome Endpoint",
+    "description": "Submit an outcome review; decision state + outcome + lesson persist.",
+    "operationId": "submit_outcome_endpoint_api_v1_decisions__decision_id__outcomes_post",
+    "parameters": [
+     {
+      "name": "decision_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Decision Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OutcomeSubmitRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OutcomeRecordResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/outcomes": {
+   "get": {
+    "tags": [
+     "decisions",
+     "approvals",
+     "outcomes"
+    ],
+    "summary": "List Outcomes Endpoint",
+    "description": "List outcome reviews for the tenant (Outcome Review page, Step 9).",
+    "operationId": "list_outcomes_endpoint_api_v1_outcomes_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OutcomeListResponse"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/outcomes/stats": {
+   "get": {
+    "tags": [
+     "decisions",
+     "approvals",
+     "outcomes"
+    ],
+    "summary": "Get Outcome Stats Endpoint",
+    "description": "Decision-quality calibration stats from persisted outcomes.",
+    "operationId": "get_outcome_stats_endpoint_api_v1_outcomes_stats_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OutcomeStatsResponse"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/outcomes/{outcome_id}": {
+   "get": {
+    "tags": [
+     "decisions",
+     "approvals",
+     "outcomes"
+    ],
+    "summary": "Get Outcome Endpoint",
+    "description": "Fetch one outcome (web client contract; missing before Step 3).",
+    "operationId": "get_outcome_endpoint_api_v1_outcomes__outcome_id__get",
+    "parameters": [
+     {
+      "name": "outcome_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Outcome Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OutcomeRecordResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/outcomes/{outcome_id}/write-back": {
+   "post": {
+    "tags": [
+     "decisions",
+     "approvals",
+     "outcomes"
+    ],
+    "summary": "Approve Outcome Writeback Endpoint",
+    "description": "Steward write-back gate; lesson + KB chunks + memory item persist.",
+    "operationId": "approve_outcome_writeback_endpoint_api_v1_outcomes__outcome_id__write_back_post",
+    "parameters": [
+     {
+      "name": "outcome_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Outcome Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WriteBackRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WriteBackResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/metrics/decisions/{decision_id}": {
+   "get": {
+    "tags": [
+     "metrics",
+     "evals"
+    ],
+    "summary": "Get Decision Metrics Endpoint",
+    "operationId": "get_decision_metrics_endpoint_api_v1_metrics_decisions__decision_id__get",
+    "parameters": [
+     {
+      "name": "decision_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Decision Id"
+      }
+     },
+     {
+      "name": "run_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Run Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Get Decision Metrics Endpoint Api V1 Metrics Decisions  Decision Id  Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/metrics/summary": {
+   "get": {
+    "tags": [
+     "metrics",
+     "evals"
+    ],
+    "summary": "Get Metrics Summary Endpoint",
+    "operationId": "get_metrics_summary_endpoint_api_v1_metrics_summary_get",
+    "parameters": [
+     {
+      "name": "from",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "From"
+      }
+     },
+     {
+      "name": "to",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "To"
+      }
+     },
+     {
+      "name": "group_by",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "stage",
+        "model",
+        "tool",
+        "tenant"
+       ],
+       "type": "string",
+       "default": "stage",
+       "title": "Group By"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Get Metrics Summary Endpoint Api V1 Metrics Summary Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/metrics/ops": {
+   "get": {
+    "tags": [
+     "metrics",
+     "evals"
+    ],
+    "summary": "Get Ops Summary Endpoint",
+    "description": "Ops summary for Quality UI: errors, blocks, budget, cache, cost.",
+    "operationId": "get_ops_summary_endpoint_api_v1_metrics_ops_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Get Ops Summary Endpoint Api V1 Metrics Ops Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/metrics/quality": {
+   "get": {
+    "tags": [
+     "metrics",
+     "evals"
+    ],
+    "summary": "Get Quality Summary Endpoint",
+    "description": "Guardrail/outcome quality counters (tenant-scoped).",
+    "operationId": "get_quality_summary_endpoint_api_v1_metrics_quality_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Get Quality Summary Endpoint Api V1 Metrics Quality Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/metrics/prometheus": {
+   "get": {
+    "tags": [
+     "metrics",
+     "evals"
+    ],
+    "summary": "Get Prometheus Metrics Endpoint",
+    "operationId": "get_prometheus_metrics_endpoint_api_v1_metrics_prometheus_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/evals": {
+   "get": {
+    "tags": [
+     "metrics",
+     "evals"
+    ],
+    "summary": "List Eval Reports Endpoint",
+    "operationId": "list_eval_reports_endpoint_api_v1_evals_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response List Eval Reports Endpoint Api V1 Evals Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/me": {
+   "get": {
+    "tags": [
+     "session",
+     "memory"
+    ],
+    "summary": "Get Me Endpoint",
+    "operationId": "get_me_endpoint_api_v1_me_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MeResponse"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/memory": {
+   "get": {
+    "tags": [
+     "session",
+     "memory"
+    ],
+    "summary": "List Memory Endpoint",
+    "operationId": "list_memory_endpoint_api_v1_memory_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MemoryListResponse"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/kb/pillars": {
+   "get": {
+    "tags": [
+     "kb"
+    ],
+    "summary": "List Pillars",
+    "description": "Return the three exact ALBA ONE product pillars in the user's active language.",
+    "operationId": "list_pillars_api_v1_kb_pillars_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response List Pillars Api V1 Kb Pillars Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/guardrail-events": {
+   "get": {
+    "tags": [
+     "guardrail_events"
+    ],
+    "summary": "List Guardrail Events Endpoint",
+    "description": "Tenant-scoped guardrail audit events across all 7 layers (Step 5).",
+    "operationId": "list_guardrail_events_endpoint_api_v1_guardrail_events_get",
+    "parameters": [
+     {
+      "name": "decision_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Decision Id"
+      }
+     },
+     {
+      "name": "layer",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Layer"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 500,
+       "minimum": 1,
+       "default": 100,
+       "title": "Limit"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response List Guardrail Events Endpoint Api V1 Guardrail Events Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "ApprovalAction": {
+    "type": "string",
+    "enum": [
+     "approve",
+     "approve_with_conditions",
+     "reject",
+     "request_more_evidence"
+    ],
+    "title": "ApprovalAction",
+    "description": "Human decision maker's action on a recommendation."
+   },
+   "ApprovalConditionInput": {
+    "properties": {
+     "description": {
+      "type": "string",
+      "minLength": 1,
+      "title": "Description"
+     },
+     "owner": {
+      "type": "string",
+      "minLength": 1,
+      "title": "Owner"
+     },
+     "due_date": {
+      "type": "string",
+      "minLength": 1,
+      "title": "Due Date"
+     },
+     "verification_method": {
+      "type": "string",
+      "minLength": 1,
+      "title": "Verification Method"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "description",
+     "owner",
+     "due_date",
+     "verification_method"
+    ],
+    "title": "ApprovalConditionInput"
+   },
+   "ApprovalDecisionRequest": {
+    "properties": {
+     "action": {
+      "$ref": "#/components/schemas/ApprovalAction"
+     },
+     "rationale": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rationale"
+     },
+     "conditions": {
+      "items": {
+       "$ref": "#/components/schemas/ApprovalConditionInput"
+      },
+      "type": "array",
+      "title": "Conditions"
+     },
+     "questions": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Questions"
+     },
+     "recommendation_id": {
+      "type": "string",
+      "minLength": 1,
+      "title": "Recommendation Id"
+     },
+     "recommendation_hash": {
+      "type": "string",
+      "minLength": 1,
+      "title": "Recommendation Hash"
+     },
+     "expected_version": {
+      "type": "integer",
+      "minimum": 0.0,
+      "title": "Expected Version"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "action",
+     "recommendation_id",
+     "recommendation_hash",
+     "expected_version"
+    ],
+    "title": "ApprovalDecisionRequest",
+    "description": "Approver identity comes from auth context; body fields for it are rejected."
+   },
+   "ApprovalDecisionResponse": {
+    "properties": {
+     "http_status": {
+      "type": "integer",
+      "title": "Http Status",
+      "default": 202
+     },
+     "decision_id": {
+      "type": "string",
+      "title": "Decision Id"
+     },
+     "approval_id": {
+      "type": "string",
+      "title": "Approval Id"
+     },
+     "state": {
+      "type": "string",
+      "title": "State"
+     },
+     "outbox_status": {
+      "type": "string",
+      "title": "Outbox Status"
+     },
+     "diverged_from_recommendation": {
+      "type": "boolean",
+      "title": "Diverged From Recommendation"
+     },
+     "tracked_conditions": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Tracked Conditions"
+     },
+     "graph_phase": {
+      "type": "string",
+      "title": "Graph Phase",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "decision_id",
+     "approval_id",
+     "state",
+     "outbox_status",
+     "diverged_from_recommendation"
+    ],
+    "title": "ApprovalDecisionResponse"
+   },
+   "ClarifyDecisionRequest": {
+    "properties": {
+     "answer": {
+      "type": "string",
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Answer"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "answer"
+    ],
+    "title": "ClarifyDecisionRequest"
+   },
+   "CreateDecisionRequest": {
+    "properties": {
+     "query": {
+      "type": "string",
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Query"
+     },
+     "workflow_domain": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Workflow Domain",
+      "default": "delivery_planning"
+     },
+     "language": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Language"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "query"
+    ],
+    "title": "CreateDecisionRequest"
+   },
+   "DecisionListResponse": {
+    "properties": {
+     "tenant_id": {
+      "type": "string",
+      "title": "Tenant Id"
+     },
+     "user_id": {
+      "type": "string",
+      "title": "User Id"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/DecisionRecordResponse"
+      },
+      "type": "array",
+      "title": "Items"
+     }
+    },
+    "type": "object",
+    "required": [
+     "tenant_id",
+     "user_id",
+     "items"
+    ],
+    "title": "DecisionListResponse"
+   },
+   "DecisionRecordResponse": {
+    "properties": {
+     "decision_id": {
+      "type": "string",
+      "title": "Decision Id"
+     },
+     "tenant_id": {
+      "type": "string",
+      "title": "Tenant Id"
+     },
+     "requester_id": {
+      "type": "string",
+      "title": "Requester Id"
+     },
+     "question": {
+      "type": "string",
+      "title": "Question"
+     },
+     "workflow": {
+      "type": "string",
+      "title": "Workflow"
+     },
+     "lang": {
+      "type": "string",
+      "title": "Lang"
+     },
+     "state": {
+      "type": "string",
+      "title": "State"
+     },
+     "version": {
+      "type": "integer",
+      "title": "Version"
+     },
+     "evidence_loops_used": {
+      "type": "integer",
+      "title": "Evidence Loops Used",
+      "default": 0
+     },
+     "hypotheses": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Hypotheses"
+     },
+     "recommendation": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Recommendation"
+     },
+     "tracked_conditions": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Tracked Conditions"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     }
+    },
+    "additionalProperties": true,
+    "type": "object",
+    "required": [
+     "decision_id",
+     "tenant_id",
+     "requester_id",
+     "question",
+     "workflow",
+     "lang",
+     "state",
+     "version"
+    ],
+    "title": "DecisionRecordResponse"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "HypothesisOutcomeInput": {
+    "properties": {
+     "label": {
+      "type": "string",
+      "enum": [
+       "confirmed",
+       "refuted",
+       "inconclusive"
+      ],
+      "title": "Label"
+     },
+     "rationale": {
+      "type": "string",
+      "title": "Rationale",
+      "default": ""
+     }
+    },
+    "additionalProperties": true,
+    "type": "object",
+    "required": [
+     "label"
+    ],
+    "title": "HypothesisOutcomeInput"
+   },
+   "KBEntitiesResponse": {
+    "properties": {
+     "tenant_id": {
+      "type": "string",
+      "title": "Tenant Id"
+     },
+     "role": {
+      "type": "string",
+      "title": "Role"
+     },
+     "entities": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Entities"
+     },
+     "relations": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Relations"
+     }
+    },
+    "type": "object",
+    "required": [
+     "tenant_id",
+     "role",
+     "entities"
+    ],
+    "title": "KBEntitiesResponse"
+   },
+   "KBEntityRequest": {
+    "properties": {
+     "entity_type": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Entity Type"
+     },
+     "label_ja": {
+      "type": "string",
+      "title": "Label Ja",
+      "default": ""
+     },
+     "label_en": {
+      "type": "string",
+      "title": "Label En",
+      "default": ""
+     },
+     "source_view": {
+      "type": "string",
+      "title": "Source View",
+      "default": ""
+     },
+     "source_table": {
+      "type": "string",
+      "title": "Source Table",
+      "default": ""
+     },
+     "primary_key": {
+      "type": "string",
+      "title": "Primary Key",
+      "default": "id"
+     },
+     "acl_tags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Acl Tags"
+     },
+     "attributes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Attributes"
+     },
+     "decision_fields": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Decision Fields"
+     },
+     "authority_role": {
+      "type": "string",
+      "title": "Authority Role",
+      "default": ""
+     }
+    },
+    "additionalProperties": true,
+    "type": "object",
+    "required": [
+     "entity_type"
+    ],
+    "title": "KBEntityRequest"
+   },
+   "KBIngestRequest": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 512,
+      "minLength": 1,
+      "title": "Title"
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 200000,
+      "minLength": 1,
+      "title": "Text"
+     },
+     "lang": {
+      "$ref": "#/components/schemas/Language",
+      "default": "ja"
+     },
+     "entity_type": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Entity Type",
+      "default": "company"
+     },
+     "acl_tags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Acl Tags"
+     },
+     "entity_ids": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Entity Ids"
+     },
+     "valid_from": {
+      "type": "string",
+      "title": "Valid From",
+      "default": ""
+     },
+     "valid_to": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Valid To"
+     },
+     "source_table": {
+      "type": "string",
+      "title": "Source Table",
+      "default": "kb_documents"
+     },
+     "source_pk": {
+      "type": "string",
+      "title": "Source Pk",
+      "default": ""
+     },
+     "document_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Document Id"
+     },
+     "chunking_strategy": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chunking Strategy"
+     },
+     "is_synthetic": {
+      "type": "boolean",
+      "title": "Is Synthetic",
+      "default": false
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "title",
+     "text"
+    ],
+    "title": "KBIngestRequest"
+   },
+   "KBReindexResponse": {
+    "properties": {
+     "triggered_by": {
+      "type": "string",
+      "title": "Triggered By"
+     },
+     "report": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Report"
+     }
+    },
+    "type": "object",
+    "required": [
+     "triggered_by",
+     "report"
+    ],
+    "title": "KBReindexResponse"
+   },
+   "KBSearchRequest": {
+    "properties": {
+     "query": {
+      "type": "string",
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Query"
+     },
+     "lang": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Language"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "entity_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Entity Type"
+     },
+     "top_k": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 50.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Top K"
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "hybrid",
+       "dense_only",
+       "keyword_only"
+      ],
+      "title": "Mode",
+      "default": "hybrid"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "query"
+    ],
+    "title": "KBSearchRequest"
+   },
+   "KBStatusResponse": {
+    "properties": {
+     "tenant_id": {
+      "type": "string",
+      "title": "Tenant Id"
+     },
+     "chunking_strategy": {
+      "type": "string",
+      "title": "Chunking Strategy"
+     },
+     "total_documents": {
+      "type": "integer",
+      "title": "Total Documents"
+     },
+     "total_chunks": {
+      "type": "integer",
+      "title": "Total Chunks"
+     },
+     "chunks_by_entity_type": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Chunks By Entity Type"
+     },
+     "pinecone_stores_chunk_text": {
+      "type": "boolean",
+      "title": "Pinecone Stores Chunk Text",
+      "default": false
+     },
+     "storage": {
+      "type": "string",
+      "title": "Storage",
+      "default": "database"
+     },
+     "provenance": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Provenance"
+     }
+    },
+    "additionalProperties": true,
+    "type": "object",
+    "required": [
+     "tenant_id",
+     "chunking_strategy",
+     "total_documents",
+     "total_chunks",
+     "chunks_by_entity_type"
+    ],
+    "title": "KBStatusResponse"
+   },
+   "Language": {
+    "type": "string",
+    "enum": [
+     "ja",
+     "en"
+    ],
+    "title": "Language",
+    "description": "Supported UI and agent languages."
+   },
+   "MeResponse": {
+    "properties": {
+     "tenant_id": {
+      "type": "string",
+      "title": "Tenant Id"
+     },
+     "tenant_name": {
+      "type": "string",
+      "title": "Tenant Name"
+     },
+     "user_id": {
+      "type": "string",
+      "title": "User Id"
+     },
+     "role": {
+      "type": "string",
+      "title": "Role"
+     },
+     "language": {
+      "type": "string",
+      "title": "Language"
+     },
+     "permissions": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Permissions"
+     },
+     "mfa_verified": {
+      "type": "boolean",
+      "title": "Mfa Verified",
+      "default": false
+     },
+     "auth_mode": {
+      "type": "string",
+      "enum": [
+       "oidc",
+       "dev_stub"
+      ],
+      "title": "Auth Mode"
+     }
+    },
+    "type": "object",
+    "required": [
+     "tenant_id",
+     "tenant_name",
+     "user_id",
+     "role",
+     "language",
+     "permissions",
+     "auth_mode"
+    ],
+    "title": "MeResponse"
+   },
+   "MemoryItemResponse": {
+    "properties": {
+     "memory_id": {
+      "type": "string",
+      "title": "Memory Id",
+      "default": ""
+     },
+     "tenant_id": {
+      "type": "string",
+      "title": "Tenant Id",
+      "default": ""
+     },
+     "user_id": {
+      "type": "string",
+      "title": "User Id",
+      "default": ""
+     },
+     "team_id": {
+      "type": "string",
+      "title": "Team Id",
+      "default": ""
+     },
+     "text": {
+      "type": "string",
+      "title": "Text",
+      "default": ""
+     },
+     "provider": {
+      "type": "string",
+      "title": "Provider",
+      "default": "local_db"
+     },
+     "provider_memory_id": {
+      "type": "string",
+      "title": "Provider Memory Id",
+      "default": ""
+     },
+     "source_decision_id": {
+      "type": "string",
+      "title": "Source Decision Id",
+      "default": ""
+     },
+     "source_outcome_id": {
+      "type": "string",
+      "title": "Source Outcome Id",
+      "default": ""
+     },
+     "status": {
+      "type": "string",
+      "title": "Status",
+      "default": "active"
+     }
+    },
+    "additionalProperties": true,
+    "type": "object",
+    "title": "MemoryItemResponse"
+   },
+   "MemoryListResponse": {
+    "properties": {
+     "tenant_id": {
+      "type": "string",
+      "title": "Tenant Id"
+     },
+     "user_id": {
+      "type": "string",
+      "title": "User Id"
+     },
+     "memory_mode": {
+      "type": "string",
+      "title": "Memory Mode"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/MemoryItemResponse"
+      },
+      "type": "array",
+      "title": "Items"
+     }
+    },
+    "type": "object",
+    "required": [
+     "tenant_id",
+     "user_id",
+     "memory_mode",
+     "items"
+    ],
+    "title": "MemoryListResponse"
+   },
+   "OutcomeListResponse": {
+    "properties": {
+     "tenant_id": {
+      "type": "string",
+      "title": "Tenant Id"
+     },
+     "user_id": {
+      "type": "string",
+      "title": "User Id"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/OutcomeRecordResponse"
+      },
+      "type": "array",
+      "title": "Items"
+     }
+    },
+    "type": "object",
+    "required": [
+     "tenant_id",
+     "user_id",
+     "items"
+    ],
+    "title": "OutcomeListResponse"
+   },
+   "OutcomeRecordResponse": {
+    "properties": {
+     "outcome_id": {
+      "type": "string",
+      "title": "Outcome Id"
+     },
+     "decision_id": {
+      "type": "string",
+      "title": "Decision Id"
+     },
+     "tenant_id": {
+      "type": "string",
+      "title": "Tenant Id"
+     },
+     "reviewer_id": {
+      "type": "string",
+      "title": "Reviewer Id"
+     },
+     "actual_kpis": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "type": "object",
+      "title": "Actual Kpis"
+     },
+     "actual_vs_predicted": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Actual Vs Predicted"
+     },
+     "hypothesis_outcomes": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Hypothesis Outcomes"
+     },
+     "variance_reason": {
+      "type": "string",
+      "title": "Variance Reason",
+      "default": ""
+     },
+     "proposed_lesson": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Proposed Lesson"
+     },
+     "reviewed_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviewed At"
+     }
+    },
+    "additionalProperties": true,
+    "type": "object",
+    "required": [
+     "outcome_id",
+     "decision_id",
+     "tenant_id",
+     "reviewer_id"
+    ],
+    "title": "OutcomeRecordResponse"
+   },
+   "OutcomeStatsResponse": {
+    "properties": {
+     "tenant_id": {
+      "type": "string",
+      "title": "Tenant Id"
+     },
+     "status": {
+      "type": "string",
+      "title": "Status"
+     },
+     "reviewed_outcomes": {
+      "type": "integer",
+      "title": "Reviewed Outcomes"
+     },
+     "min_outcomes_for_stats": {
+      "type": "integer",
+      "title": "Min Outcomes For Stats"
+     },
+     "stats": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stats"
+     }
+    },
+    "additionalProperties": true,
+    "type": "object",
+    "required": [
+     "tenant_id",
+     "status",
+     "reviewed_outcomes",
+     "min_outcomes_for_stats"
+    ],
+    "title": "OutcomeStatsResponse"
+   },
+   "OutcomeSubmitRequest": {
+    "properties": {
+     "actual_kpis": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "type": "object",
+      "title": "Actual Kpis"
+     },
+     "hypothesis_outcomes": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/HypothesisOutcomeInput"
+      },
+      "type": "object",
+      "minProperties": 1,
+      "title": "Hypothesis Outcomes"
+     },
+     "topic_key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Topic Key"
+     },
+     "proposed_lesson_ja": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Proposed Lesson Ja"
+     },
+     "proposed_lesson_en": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Proposed Lesson En"
+     },
+     "variance_reason": {
+      "type": "string",
+      "title": "Variance Reason",
+      "default": ""
+     },
+     "conditions_status": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conditions Status"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "hypothesis_outcomes"
+    ],
+    "title": "OutcomeSubmitRequest"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   },
+   "WriteBackRequest": {
+    "properties": {
+     "statement_ja": {
+      "type": "string",
+      "minLength": 1,
+      "title": "Statement Ja"
+     },
+     "statement_en": {
+      "type": "string",
+      "minLength": 1,
+      "title": "Statement En"
+     },
+     "approved": {
+      "type": "boolean",
+      "title": "Approved",
+      "default": true
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "statement_ja",
+     "statement_en"
+    ],
+    "title": "WriteBackRequest"
+   },
+   "WriteBackResponse": {
+    "properties": {
+     "status": {
+      "type": "string",
+      "enum": [
+       "written_back",
+       "rejected"
+      ],
+      "title": "Status"
+     },
+     "lesson": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Lesson"
+     },
+     "superseded_lesson_ids": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Superseded Lesson Ids"
+     },
+     "kb_chunks_indexed": {
+      "type": "integer",
+      "title": "Kb Chunks Indexed",
+      "default": 0
+     },
+     "memory_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Memory Id"
+     }
+    },
+    "additionalProperties": true,
+    "type": "object",
+    "required": [
+     "status",
+     "lesson"
+    ],
+    "title": "WriteBackResponse"
+   }
+  }
+ }
+}

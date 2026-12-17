@@ -11,7 +11,7 @@
  */
 
 import { fetchDecision } from "./api";
-import type { DecisionRecord, DecisionSSEEvent } from "./schema";
+import type { DecisionRecord, DecisionSSEEvent } from "./types";
 
 export type SSEConnectionState = "connecting" | "connected" | "reconnecting" | "polling_fallback";
 

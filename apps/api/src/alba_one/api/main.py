@@ -15,6 +15,7 @@ from alba_one.api.decisions import router as decisions_api_router
 from alba_one.api.health import router as health_router
 from alba_one.api.kb import router as kb_api_router
 from alba_one.api.metrics import router as metrics_router
+from alba_one.api.session import router as session_router
 from alba_one.api.stubs import (
     chat_router,
     guardrail_events_router,
@@ -160,6 +161,7 @@ def create_app() -> FastAPI:
     app.include_router(tools_router)
     app.include_router(decisions_api_router)
     app.include_router(metrics_router)
+    app.include_router(session_router)
     app.include_router(chat_router)
     app.include_router(kb_router)
     app.include_router(guardrail_events_router)

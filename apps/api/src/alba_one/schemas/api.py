@@ -217,3 +217,42 @@ class KBEntitiesResponse(BaseModel):
 class KBReindexResponse(BaseModel):
     triggered_by: str
     report: dict[str, Any]
+
+
+class MeResponse(BaseModel):
+    tenant_id: str
+    tenant_name: str
+    user_id: str
+    role: str
+    language: str
+    permissions: list[str]
+    mfa_verified: bool = False
+    auth_mode: Literal["oidc", "dev_stub"]
+
+
+class OutcomeListResponse(BaseModel):
+    tenant_id: str
+    user_id: str
+    items: list[OutcomeRecordResponse]
+
+
+class MemoryItemResponse(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    memory_id: str = ""
+    tenant_id: str = ""
+    user_id: str = ""
+    team_id: str = ""
+    text: str = ""
+    provider: str = "local_db"
+    provider_memory_id: str = ""
+    source_decision_id: str = ""
+    source_outcome_id: str = ""
+    status: str = "active"
+
+
+class MemoryListResponse(BaseModel):
+    tenant_id: str
+    user_id: str
+    memory_mode: str
+    items: list[MemoryItemResponse]

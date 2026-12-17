@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest run",
     "test:e2e:mock": "playwright test --project=mock",
-    "test:e2e:live": "playwright test --project=e2e"
+    "test:e2e:live": "playwright test --project=e2e",
+    "generate:api-types": "openapi-typescript openapi.json -o src/lib/api/schema.d.ts",
+    "test:e2e": "playwright test --project=e2e"
   },
   "dependencies": {
     "next": "^15.5.28",

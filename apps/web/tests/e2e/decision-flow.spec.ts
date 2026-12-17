@@ -1,40 +1,83 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Core Decision OS E2E + Axe Accessibility Suite (`apps/web/tests/e2e/decision-flow.spec.ts`)
- *
- * Runs across both `ja` and `en` locales in both `mock` and `e2e` projects:
- * 1. Verifies top-to-bottom layout order: Recommendation Summary -> Gates Banner -> ComparisonTable -> Hypotheses -> StickyActionBar.
- * 2. Verifies `approve_with_conditions` workflow with structured conditions and rationale.
- * 3. Verifies Outcomes Two-Stage Card with live diff and Steward Write-Back confirmation.
- * 4. Runs `@axe-core/playwright` accessibility checks on both main pages.
+ * Step 9 real-API e2e (project `e2e`): backend in labelled fake/local
+ * modes + seeded synthetic demo DB + Next production build, driven via
+ * scripts/e2e-real-api.sh. Dev-stub login only (APP_ENV=test).
  */
-for (const locale of ["ja", "en"] as const) {
-  test(`Core Decision Workspace flow & axe accessibility (${locale})`, async ({ page }) => {
-    await page.goto(`/${locale}`);
-
-    // Verify ComparisonTable appears above StickyActionBar
-    const tableHeading = page.locator("#comparison-table-heading");
-    await expect(tableHeading).toBeVisible();
-
-    const approveWithConditionsBtn = page.getByRole("button", {
-      name: locale === "ja" ? "条件付き承認" : "Approve with conditions",
-    });
-    await expect(approveWithConditionsBtn).toBeVisible();
-    await approveWithConditionsBtn.click();
-
-    await page.locator("#hitl-rationale-input").fill("Approved with 30m cold-chain telemetry checks.");
-    const accessibilityScanResults = await new AxeBuilder({ page }).analyze();
-    expect(accessibilityScanResults.violations).toEqual([]);
-  });
-
-  test(`Outcomes Two-Stage Card & axe accessibility (${locale})`, async ({ page }) => {
-    await page.goto(`/${locale}/outcomes`);
-    await expect(page.locator("#outcome-stage1-heading")).toBeVisible();
-    await expect(page.locator("#outcome-stage2-heading")).toBeVisible();
-
-    const accessibilityScanResults = await new AxeBuilder({ page }).analyze();
-    expect(accessibilityScanResults.violations).toEqual([]);
-  });
+async function devLogin(page: Page, locale: string, user: string, role: string) {
+  await page.goto(`/${locale}/login`);
+  await page.locator("#dev-user").fill(user);
+  await page.locator("#dev-role").selectOption(role);
+  await page.getByRole("button", { name: locale === "ja" ? "ローカル開発ログイン" : "Local dev sign-in" }).click();
+  await expect(page).toHaveURL(new RegExp(`/${locale}$`));
 }
+async function logout(page: Page, locale: string) {
+  await page.getByRole("button", { name: locale === "ja" ? "ログアウト" : "Sign out" }).click();
+  await expect(page).toHaveURL(new RegExp(`/${locale}/login`));
+}
+
+test("EN full flow: create -> approve -> outcome -> steward write-back, no mocks", async ({ page }) => {
+  await devLogin(page, "en", "analyst-e2e", "analyst");
+  await expect(page.getByTestId("mock-data-banner")).toHaveCount(0);
+  await page.locator("#question").fill("Should we prioritize route TYO-OI-B3 delivery tomorrow?");
+  await page.getByRole("button", { name: "Create decision" }).click();
+  await expect(page.getByTestId("decision-detail")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("#comparison-table-heading")).toBeVisible();
+  await expect(page.getByText("awaiting_approval").first()).toBeVisible();
+  if (process.env.E2E_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.E2E_SCREENSHOT_DIR}/workspace-en.png`, fullPage: true });
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations).toEqual([]);
+
+  await logout(page, "en");
+  await devLogin(page, "en", "approver-e2e", "approver");
+  await page.goto("/en/approvals");
+  await page.getByRole("button", { name: /TYO-OI-B3/ }).first().click();
+  await expect(page.getByTestId("decision-detail")).toBeVisible();
+  await page.locator("#rationale").fill("Approved: evidence and gates reviewed, buffer held.");
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(page.getByText(/Approval recorded/)).toBeVisible({ timeout: 30_000 });
+
+  // Outcome entry (approver has outcomes:review)
+  await expect(page.locator("#kpis")).toBeVisible();
+  await page.locator("select[id^=label-]").first().selectOption("confirmed");
+  await page.locator("#variance").fill("Cold-chain SLA held with buffer");
+  await page.getByRole("button", { name: "Submit outcome" }).click();
+  await expect(page.getByText(/Outcome saved/)).toBeVisible({ timeout: 30_000 });
+
+  await logout(page, "en");
+  await devLogin(page, "en", "steward-e2e", "knowledge_steward");
+  await page.goto("/en/outcomes");
+  await page.locator('li', { hasText: /dec_[0-9a-f]{10}/ }).locator('button').first().click({ timeout: 15000 });
+  await expect(page.locator("#lesson-en")).toBeVisible();
+  if (!(await page.locator("#lesson-en").inputValue())) await page.locator("#lesson-en").fill("Hold a cold-chain buffer on TYO-OI-B3 when gates are unverified.");
+  if (!(await page.locator("#lesson-ja").inputValue())) await page.locator("#lesson-ja").fill("未検証ゲートがある場合はTYO-OI-B3で定温バッファを確保する。");
+  await page.getByRole("button", { name: "Approve lesson" }).click();
+  await expect(page.getByText(/Lesson written back/)).toBeVisible({ timeout: 30_000 });
+  if (process.env.E2E_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.E2E_SCREENSHOT_DIR}/outcomes-en.png`, fullPage: true });
+});
+
+test("JA pages + KB search + quality render from real API with axe clean", async ({ page }) => {
+  await devLogin(page, "ja", "analyst-ja", "analyst");
+  for (const path of ["/ja", "/ja/approvals", "/ja/knowledge", "/ja/outcomes", "/ja/quality"]) {
+    await page.goto(path);
+    await expect(page.locator("h1")).toBeVisible();
+    const axe = await new AxeBuilder({ page }).analyze();
+    expect(axe.violations, path).toEqual([]);
+  }
+  await page.goto("/ja/knowledge");
+  await page.locator("#kb-query").fill("cold chain SLA");
+  await page.getByRole("button", { name: "検索", exact: true }).click();
+  await expect(page.getByText(/検索結果: [1-9]/)).toBeVisible({ timeout: 30_000 });
+  await page.goto("/ja/quality");
+  await expect(page.getByText(/22 サーバー · 43 ツール/)).toBeVisible({ timeout: 30_000 });
+  if (process.env.E2E_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.E2E_SCREENSHOT_DIR}/quality-ja.png`, fullPage: true });
+});
+
+test("unauthenticated proxy and pages require sign-in", async ({ page, request }) => {
+  const res = await request.get("/api/proxy/v1/decisions");
+  expect(res.status()).toBe(401);
+  await page.goto("/en");
+  await expect(page.getByText(/Sign in to use/)).toBeVisible();
+});

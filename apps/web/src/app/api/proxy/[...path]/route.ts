@@ -1,71 +1,49 @@
 /**
- * Next.js Route-Handler Proxy (`apps/web/src/app/api/proxy/[...path]/route.ts`)
- *
- * Per Phase 8 User Answer 3:
- * - Forwards the `httpOnly, Secure, SameSite=Lax` session cookie (`alba_session`)
- *   to FastAPI as an `Authorization: Bearer ...` header so tokens are never readable
- *   by browser JavaScript and never placed in `NEXT_PUBLIC_*` variables or query strings.
- * - Preserves streaming `ReadableStream` bodies for SSE (`text/event-stream`).
+ * Fixed proxy contract (Step 9): browser calls /api/proxy/v1/... and this
+ * route forwards to FASTAPI_INTERNAL_URL + /api/v1/... with the session
+ * token from the httpOnly cookie. No session -> 401 (except explicit
+ * mock demo mode, which never reaches here). SSE bodies stream through.
  */
+import { NextResponse, type NextRequest } from "next/server";
+import { mockMode, readSession } from "@/lib/auth/session";
 
-import { cookies } from "next/headers";
-import { NextRequest, NextResponse } from "next/server";
-
-const FASTAPI_INTERNAL_URL = process.env.FASTAPI_INTERNAL_URL ?? "http://127.0.0.1:8000";
-
-async function proxyToFastAPI(
-  req: NextRequest,
-  context: { params: Promise<{ path: string[] }> }
-): Promise<Response> {
-  const { path } = await context.params;
-  const targetPath = path.map((seg) => encodeURIComponent(seg)).join("/");
-  const search = req.nextUrl.search || "";
-  const upstreamUrl = `${FASTAPI_INTERNAL_URL}/api/${targetPath}${search}`;
-
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get("alba_session")?.value;
-
-  const headers = new Headers();
-  for (const key of ["content-type", "accept", "idempotency-key", "last-event-id", "x-tenant-id", "x-trace-id"]) {
-    const val = req.headers.get(key);
-    if (val) {
-      headers.set(key, val);
-    }
+async function handler(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
+  const { path } = await ctx.params;
+  if (!path?.length || path.some((p) => p === ".." || p.includes("/") || p.includes("\\"))) {
+    return NextResponse.json({ detail: "Invalid proxy path" }, { status: 400 });
   }
-  if (sessionToken) {
-    headers.set("Authorization", `Bearer ${sessionToken}`);
+  const session = await readSession();
+  if (!session && !mockMode()) {
+    return NextResponse.json({ detail: { message_en: "Sign in required", message_ja: "ログインが必要です" } }, { status: 401 });
   }
-
-  const init: RequestInit = {
+  const base = (process.env.FASTAPI_INTERNAL_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+  const target = `${base}/api/${path.map(encodeURIComponent).join("/")}${req.nextUrl.search}`;
+  const headers: Record<string, string> = { Accept: req.headers.get("accept") || "application/json" };
+  if (session) headers.Authorization = `Bearer ${session.accessToken}`;
+  for (const name of ["content-type", "idempotency-key", "last-event-id", "x-trace-id"]) {
+    const v = req.headers.get(name);
+    if (v) headers[name] = v;
+  }
+  const hasBody = !["GET", "HEAD"].includes(req.method);
+  const upstream = await fetch(target, {
     method: req.method,
     headers,
-    body: req.method !== "GET" && req.method !== "HEAD" ? await req.text() : undefined,
+    body: hasBody ? await req.text() : undefined,
     cache: "no-store",
-  };
-
-  const upstreamRes = await fetch(upstreamUrl, init);
-  const contentType = upstreamRes.headers.get("content-type") ?? "application/json";
-
-  if (contentType.includes("text/event-stream") && upstreamRes.body) {
-    return new Response(upstreamRes.body, {
-      status: upstreamRes.status,
-      headers: {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        Connection: "keep-alive",
-        "X-Accel-Buffering": "no",
-      },
-    });
+  }).catch(() => null);
+  if (!upstream) {
+    return NextResponse.json({ detail: { message_en: "Backend unreachable", message_ja: "バックエンドに接続できません" } }, { status: 502 });
   }
-
-  const payload = await upstreamRes.text();
-  return new NextResponse(payload, {
-    status: upstreamRes.status,
-    headers: { "Content-Type": contentType },
-  });
+  const outHeaders = new Headers();
+  for (const name of ["content-type", "cache-control", "x-trace-id", "x-request-id"]) {
+    const v = upstream.headers.get(name);
+    if (v) outHeaders.set(name, v);
+  }
+  return new NextResponse(upstream.body, { status: upstream.status, headers: outHeaders });
 }
 
-export const GET = proxyToFastAPI;
-export const POST = proxyToFastAPI;
-export const PUT = proxyToFastAPI;
-export const DELETE = proxyToFastAPI;
+export const GET = handler;
+export const POST = handler;
+export const PUT = handler;
+export const PATCH = handler;
+export const DELETE = handler;
