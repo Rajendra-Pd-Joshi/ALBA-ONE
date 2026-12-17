@@ -61,7 +61,10 @@ class RerankerPort(Protocol):
 
 
 class FakeReranker:
-    """Deterministic fake reranker for unit tests and offline evaluations (never calls external APIs)."""
+    """Deterministic fake reranker, labelled mode=fake (local/test only)."""
+
+    mode = "fake"
+    provider = "fake_lexical"
 
     def __init__(self, model_name: str = "rerank-v4.0-pro") -> None:
         self.model_name = model_name
@@ -96,7 +99,9 @@ class FakeReranker:
 
 
 class HttpReranker:
-    """Production reranker supporting `cohere_direct` (`/v2/rerank`) and `gateway` (`/rerank`)."""
+    """Live reranker supporting `cohere_direct` (`/v2/rerank`) and `gateway` (`/rerank`)."""
+
+    mode = "live"
 
     def __init__(
         self,
@@ -240,3 +245,17 @@ class HttpReranker:
             "model": self.model,
             "top_chunk_id": res[0]["chunk_id"] if res else None,
         }
+
+
+def build_reranker(settings: Any) -> RerankerPort:
+    """Settings-driven reranker; fake labelled, live = Cohere/gateway HTTP."""
+    if settings.rerank_mode == "fake":
+        return FakeReranker(model_name=settings.rerank_model)
+    return HttpReranker(
+        provider=settings.rerank_provider,
+        model=settings.rerank_model,
+        cohere_api_key=settings.cohere_api_key,
+        gateway_base_url=settings.gateway_base_url,
+        gateway_api_key=settings.gateway_api_key,
+        fallback_model=settings.rerank_fallback_model,
+    )

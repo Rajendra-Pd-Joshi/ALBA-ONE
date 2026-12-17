@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
@@ -74,6 +74,8 @@ from alba_one.guardrails.types import GuardrailContext, GuardrailResult
 MAX_EVIDENCE_LOOPS = 2
 
 ToolExecutor = Callable[[str, str, dict[str, Any]], dict[str, Any]]
+# Step 6: real DB retrieval search (tenant, role, query, lang, top_k) -> result dict
+RetrievalSearch = Callable[..., Awaitable[dict[str, Any]]]
 DraftGenerator = Callable[[str, EvidenceLedger, str, int], list[LLMHypothesisDraft]]
 
 
@@ -120,6 +122,7 @@ class DecisionGraphState(TypedDict, total=False):
     ops_cost_usd: float
     tenant_daily_cost_usd: float
     ops_blocked: bool
+    retrieval_provenance: dict[str, Any]
     created_at: str
     approval_due_at: str
     outcome_review_due_at: str
@@ -258,6 +261,7 @@ def build_decision_graph(
     budgets: HypothesisGatheringBudgets | None = None,
     llm_service: DecisionLLMService | None = None,
     guardrail_pipeline: GuardrailPipeline | None = None,
+    retrieval_search: RetrievalSearch | None = None,
 ) -> Any:
     """Compile the main decision StateGraph with real conditional routing.
 
@@ -398,7 +402,53 @@ def build_decision_graph(
             )
         tenant_id = state["tenant_id"]
         lang = state.get("lang", "ja")
+        retrieval_provenance: dict[str, Any] = dict(state.get("retrieval_provenance", {}))
+        if retrieval_search is not None:
+            # Step 6: KB evidence comes from the real DB retrieval service,
+            # not the in-process demo kb_search handler (Step 7 = MCP transport
+            # for the remaining tools).
+            try:
+                result = await retrieval_search(
+                    tenant_id=tenant_id,
+                    caller_role=state.get("requester_role", "analyst"),
+                    query=question,
+                    lang=lang,
+                    top_k=5,
+                )
+                retrieval_provenance = dict(result.get("provenance", {}))
+                seen_chunks = {str(i.get("source_id")) for i in state.get("ledger_items", [])}
+                for hit in result.get("hits", []):
+                    if str(hit.get("chunk_id")) in seen_chunks:
+                        continue
+                    ledger.add_kb_chunk(
+                        chunk_id=str(hit["chunk_id"]),
+                        text=str(hit.get("text", "")),
+                        tenant_id=tenant_id,
+                        metadata={
+                            "acl_tags": list(hit.get("acl_tags", [])),
+                            "entity_type": hit.get("entity_type", ""),
+                            "entity_ids": list(hit.get("entity_ids", [])),
+                            "score": hit.get("score"),
+                            "lang": hit.get("lang", lang),
+                            "is_synthetic": bool(hit.get("is_synthetic", False)),
+                            "retrieval": "db_hybrid_step6",
+                        },
+                    )
+                ledger.total_tool_calls += 1
+            except Exception as exc:  # explicit gap, never silent demo fallback
+                ledger.record_gap(
+                    round_num=1,
+                    mcp_server="knowledge_base",
+                    tool_name="kb_search",
+                    reason=f"DB retrieval failed: {type(exc).__name__}: {exc}",
+                )
         r1 = build_round1_plan(question, tenant_id=tenant_id, lang=lang)
+        if retrieval_search is not None:
+            r1 = [
+                c
+                for c in r1
+                if not (c.mcp_server == "knowledge_base" and c.tool_name == "kb_search")
+            ]
         await execute_gathering_round(1, r1, ledger, active_budgets, tool_executor=tool_executor)
         r2 = build_round2_plan(question, ledger, tenant_id=tenant_id, lang=lang)
         if not ledger.budget_exhausted:
@@ -452,6 +502,7 @@ def build_decision_graph(
             "gathering",
             state="gathering",
             ledger_items=kept_items,
+            retrieval_provenance=retrieval_provenance,
             gaps=[g.to_dict() for g in ledger.gaps],
             total_tool_calls=total_tool_calls,
             guardrail_events=[
@@ -808,6 +859,7 @@ def record_from_graph_state(state: dict[str, Any]) -> dict[str, Any]:
         "llm_calls": state.get("llm_calls", []),
         "guardrail_events": state.get("guardrail_events", []),
         "guardrail_blocked": state.get("guardrail_blocked", {}),
+        "retrieval_provenance": state.get("retrieval_provenance", {}),
         "ops_tokens_used": int(state.get("ops_tokens_used", 0)),
         "ops_cost_usd": float(state.get("ops_cost_usd", 0.0)),
         "graph_events": state.get("events", []),
@@ -886,9 +938,18 @@ async def _attach_interrupt(graph: Any, decision_id: str, result: dict[str, Any]
 def _services_from_settings(settings: Any | None) -> dict[str, Any]:
     if settings is None:
         return {}
+
+    async def _retrieval_search(**kwargs: Any) -> dict[str, Any]:
+        from alba_one.db.session import get_session_factory
+        from alba_one.kb.service import RetrievalService
+
+        async with get_session_factory()() as session:
+            return await RetrievalService(session, settings).search(**kwargs)
+
     return {
         "llm_service": build_decision_llm_service(settings),
         "guardrail_pipeline": build_guardrail_pipeline(settings),
+        "retrieval_search": _retrieval_search,
     }
 
 

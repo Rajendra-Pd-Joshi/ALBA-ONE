@@ -280,6 +280,70 @@ def evaluate_startup_environment(
                     "ops cost budget cannot be enforced."
                 )
 
+    # 11. Step 6: retrieval fake/local modes (fail closed in prod-like envs)
+    embedding_mode = (env.get("EMBEDDING_MODE") or "fake").strip().lower()
+    rerank_mode = (env.get("RERANK_MODE") or "fake").strip().lower()
+    vector_mode = (env.get("VECTOR_STORE_MODE") or "local").strip().lower()
+    for var, mode in (("EMBEDDING_MODE", embedding_mode), ("RERANK_MODE", rerank_mode)):
+        if mode not in ("fake", "live"):
+            violations.append(f"{var}='{mode}' is invalid; must be 'fake' or 'live'.")
+    if vector_mode not in ("local", "pinecone", "pgvector"):
+        violations.append(
+            f"VECTOR_STORE_MODE='{vector_mode}' is invalid; must be 'local', 'pinecone' or 'pgvector'."
+        )
+    rerank_policy = (env.get("RERANK_FAILURE_POLICY") or "fail_closed").strip().lower()
+    if rerank_policy not in ("fail_closed", "fallback_unreranked"):
+        violations.append(
+            f"RERANK_FAILURE_POLICY='{rerank_policy}' is invalid; "
+            "must be 'fail_closed' or 'fallback_unreranked'."
+        )
+    if effective_env in PROD_LIKE_ENVS:
+        if embedding_mode != "live":
+            violations.append(
+                "EMBEDDING_MODE=fake is forbidden in staging/production; "
+                "set EMBEDDING_MODE=live with real gateway credentials."
+            )
+        if rerank_mode != "live":
+            violations.append(
+                "RERANK_MODE=fake is forbidden in staging/production; "
+                "set RERANK_MODE=live with a real reranker."
+            )
+        if vector_mode == "local":
+            violations.append(
+                "VECTOR_STORE_MODE=local is forbidden in staging/production; "
+                "set VECTOR_STORE_MODE=pinecone or pgvector."
+            )
+    if embedding_mode == "live":
+        base_url = (env.get("GATEWAY_BASE_URL") or "").strip()
+        if not base_url or (
+            not base_url.lower().startswith("https://") and "localhost" not in base_url
+        ):
+            violations.append("GATEWAY_BASE_URL must use https:// for EMBEDDING_MODE=live.")
+        if (env.get("GATEWAY_API_KEY") or "").strip() in KNOWN_PLACEHOLDER_SECRETS and (
+            env.get("OPENAI_API_KEY") or ""
+        ).strip() in KNOWN_PLACEHOLDER_SECRETS:
+            violations.append(
+                "GATEWAY_API_KEY/OPENAI_API_KEY unset or placeholder; "
+                "EMBEDDING_MODE=live requires real credentials."
+            )
+        if not (env.get("EMBEDDING_MODEL") or "").strip():
+            violations.append("EMBEDDING_MODEL must be set for EMBEDDING_MODE=live.")
+    if vector_mode == "pinecone":
+        if (env.get("PINECONE_API_KEY") or "").strip() in KNOWN_PLACEHOLDER_SECRETS:
+            violations.append(
+                "PINECONE_API_KEY unset or placeholder; VECTOR_STORE_MODE=pinecone "
+                "requires real credentials."
+            )
+        if not (env.get("PINECONE_INDEX_NAME") or "").strip():
+            violations.append("PINECONE_INDEX_NAME must be set for VECTOR_STORE_MODE=pinecone.")
+    if rerank_mode == "live":
+        provider = (env.get("RERANK_PROVIDER") or "cohere_direct").strip().lower()
+        key_var = "COHERE_API_KEY" if provider == "cohere_direct" else "GATEWAY_API_KEY"
+        if (env.get(key_var) or "").strip() in KNOWN_PLACEHOLDER_SECRETS:
+            violations.append(
+                f"{key_var} unset or placeholder; RERANK_MODE=live requires real credentials."
+            )
+
     # Non-fatal warnings surfaced on /health/deep for admins
     if unreviewed_goldens_count > 0:
         warnings.append(

@@ -4,7 +4,7 @@
 
 > **Problem:** Company decisions live in scattered data — databases, documents, past decisions, and people's heads. A chatbot that answers from one source hallucinates, a search box that only matches keywords misses Japanese documents, and a system with no human approval lets an AI act on its own.
 >
-> **Status (2026-12-17, Step 5):** the LangGraph decision graph (clarify/HITL/outcome/write-back interrupts, durable checkpoint resume, SSE) runs in the API path with the LLM gateway wired into hypothesis generation and the judge, and all 7 guardrail layers enforced (prompt, input, output, retriever ACL/PII, tool, HITL, ops budget). Local proof uses the labelled deterministic fake LLM (`LLM_MODE=fake`, forbidden in staging/production) and FakeBedrock (`BEDROCK_MODE=fake`); live gateway/Bedrock calls are unverified pending provider keys and spend approval. Postgres checkpointer, real MCP data and deployment are later steps — not yet production/deployed.
+> **Status (2026-12-17, Step 6):** the LangGraph decision graph runs in the API path with the LLM gateway and all 7 guardrail layers, and KB evidence now comes from the real DB retrieval service: document ingestion (PII redaction, chunking, embedding, DB + vector-store sync), hybrid dense + Sudachi FTS search with RRF and reranking, tenant/ACL/validity filtering before rerank, persisted ontology entities/relations, and provenance on every KB response. Local proof uses labelled fake modes (`LLM_MODE`/`BEDROCK_MODE`/`EMBEDDING_MODE`/`RERANK_MODE=fake`, `VECTOR_STORE_MODE=local`, all forbidden in staging/production); live gateway embeddings, Pinecone, Cohere, Postgres pgvector/FTS and deployment are unverified pending provider keys, spend approval and a live Postgres — not yet production/deployed.
 >
 > **Solution:** A Decision OS: one workflow that searches all company knowledge (hybrid search + reranking), checks every claim against its source, and puts a human approval step before any decision is acted on — with 7 layers of safety checks around it.
 
@@ -43,7 +43,7 @@ That folder holds exactly 4 files — 2 reports, each as `.md` + `.json` — and
 | hybrid_rerank_corrective | ja | 0.99 | 0.93 | 0.94 |
 | hybrid_rerank_corrective | en | 0.99 | 0.98 | 0.95 |
 
-Hybrid + reranking scored highest on this 60-question synthetic draft set (0.99), ahead of keyword-only (0.96). Method matters: this rerun used the offline demo KB with Sudachi tokenization, deterministic hash embeddings and a lexical FakeReranker, after widening the fused candidate pool before final combined-score ranking (previously the fused list was truncated to top_k first, which let noisy dense ranks crowd out Japanese keyword hits: hybrid_rerank was 0.83 overall / 0.67 JA with Sudachi). These are not production Cohere/real-embedding numbers; Step 6 reruns with real services.
+Hybrid + reranking scored highest on this 60-question synthetic draft set (0.99), ahead of keyword-only (0.96). Method matters: this rerun used the offline demo KB with Sudachi tokenization, deterministic hash embeddings and a lexical FakeReranker, after widening the fused candidate pool before final combined-score ranking (previously the fused list was truncated to top_k first, which let noisy dense ranks crowd out Japanese keyword hits: hybrid_rerank was 0.83 overall / 0.67 JA with Sudachi). These are not production Cohere/real-embedding numbers; Step 6 wired the real retrieval path; live-service rerun still needs provider keys/spend approval.
 
 ### Chunking — `evals/reports/chunking_compare.md` (2026-10-24, 6 items)
 

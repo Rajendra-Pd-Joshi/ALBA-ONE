@@ -51,6 +51,18 @@ class Settings(BaseSettings):
     rerank_fallback_model: str = Field(default="")
     rerank_top_k: int = Field(default=5, ge=1, le=50)
     model_prices_json: str = Field(default="{}")
+    # Step 6 retrieval modes. fake/local = deterministic labelled offline
+    # paths (hash embedder, in-memory/SQLite vector scan, FakeReranker);
+    # live/pinecone/pgvector = real providers. Fake/local forbidden in
+    # staging/production (startup checks), same pattern as LLM_MODE.
+    embedding_mode: str = Field(default="fake")
+    vector_store_mode: str = Field(default="local")
+    rerank_mode: str = Field(default="fake")
+    # Explicit rerank failure policy: fail_closed raises; fallback_unreranked
+    # returns hybrid order labelled rerank_fallback=true in provenance.
+    rerank_failure_policy: str = Field(default="fail_closed")
+    retrieval_top_k: int = Field(default=8, ge=1, le=50)
+    pinecone_api_version: str = Field(default="2025-10")
 
     # 3. Retrieval Pipeline Settings (Phase 3)
     default_chunking_strategy: str = Field(default="parent_child")
@@ -172,12 +184,32 @@ class Settings(BaseSettings):
             raise ValueError("RERANK_PROVIDER must be 'cohere_direct' or 'gateway'.")
         return cleaned
 
-    @field_validator("llm_mode", "bedrock_mode")
+    @field_validator("llm_mode", "bedrock_mode", "embedding_mode", "rerank_mode")
     @classmethod
     def validate_fake_live_mode(cls, v: str) -> str:
         cleaned = v.strip().lower()
         if cleaned not in ("fake", "live"):
-            raise ValueError("LLM_MODE / BEDROCK_MODE must be 'fake' or 'live'.")
+            raise ValueError(
+                "LLM_MODE / BEDROCK_MODE / EMBEDDING_MODE / RERANK_MODE must be 'fake' or 'live'."
+            )
+        return cleaned
+
+    @field_validator("vector_store_mode")
+    @classmethod
+    def validate_vector_store_mode(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if cleaned not in ("local", "pinecone", "pgvector"):
+            raise ValueError("VECTOR_STORE_MODE must be 'local', 'pinecone' or 'pgvector'.")
+        return cleaned
+
+    @field_validator("rerank_failure_policy")
+    @classmethod
+    def validate_rerank_failure_policy(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if cleaned not in ("fail_closed", "fallback_unreranked"):
+            raise ValueError(
+                "RERANK_FAILURE_POLICY must be 'fail_closed' or 'fallback_unreranked'."
+            )
         return cleaned
 
     @field_validator("guardrail_mode")

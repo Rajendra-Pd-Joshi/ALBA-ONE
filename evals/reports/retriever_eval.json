@@ -10,8 +10,11 @@
   "eval_judge_model": "claude-3-5-sonnet-20241022",
   "eval_judge_warning": null,
   "fts_tokenizer": "sudachipy SplitMode.C",
-  "embedder": "DeterministicHashEmbedder (offline demo KB)",
-  "reranker": "FakeReranker (lexical, offline)",
+  "embedder": "DeterministicHashEmbedder (EMBEDDING_MODE=fake, offline demo KB)",
+  "embedding_mode": "fake",
+  "vector_store_mode": "local",
+  "rerank_mode": "fake",
+  "reranker": "FakeReranker (RERANK_MODE=fake, lexical, offline)",
   "deepeval_installed": false,
   "deepeval_version": null,
   "deepeval_metrics_wired": [
@@ -20,7 +23,7 @@
     "ContextualRelevancyMetric"
   ],
   "thresholds": "TODO(owner) — see evals/thresholds.yaml",
-  "timestamp_utc": "2026-12-17T08:18:24.344238+00:00",
+  "timestamp_utc": "2026-12-17T08:55:32.753287+00:00",
   "results": [
     {
       "configuration": "dense_only",

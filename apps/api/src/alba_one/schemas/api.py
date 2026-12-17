@@ -152,6 +152,8 @@ class OutcomeStatsResponse(BaseModel):
 
 
 class KBStatusResponse(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     tenant_id: str
     chunking_strategy: str
     total_documents: int
@@ -159,12 +161,57 @@ class KBStatusResponse(BaseModel):
     chunks_by_entity_type: dict[str, int]
     pinecone_stores_chunk_text: bool = False
     storage: str = "database"
+    provenance: dict[str, Any] = Field(default_factory=dict)
+
+
+class KBIngestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(..., min_length=1, max_length=512)
+    text: str = Field(..., min_length=1, max_length=200000)
+    lang: Language = Language.JA
+    entity_type: str = Field(default="company", min_length=1, max_length=64)
+    acl_tags: list[str] = Field(default_factory=list)
+    entity_ids: list[str] = Field(default_factory=list)
+    valid_from: str = ""
+    valid_to: str | None = None
+    source_table: str = "kb_documents"
+    source_pk: str = ""
+    document_id: str | None = None
+    chunking_strategy: str | None = None
+    is_synthetic: bool = False
+
+
+class KBSearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(..., min_length=1, max_length=8000)
+    lang: Language | None = None
+    entity_type: str | None = None
+    top_k: int | None = Field(default=None, ge=1, le=50)
+    mode: Literal["hybrid", "dense_only", "keyword_only"] = "hybrid"
+
+
+class KBEntityRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    entity_type: str = Field(..., min_length=1, max_length=64)
+    label_ja: str = ""
+    label_en: str = ""
+    source_view: str = ""
+    source_table: str = ""
+    primary_key: str = "id"
+    acl_tags: list[str] = Field(default_factory=list)
+    attributes: list[str] = Field(default_factory=list)
+    decision_fields: dict[str, Any] = Field(default_factory=dict)
+    authority_role: str = ""
 
 
 class KBEntitiesResponse(BaseModel):
     tenant_id: str
     role: str
     entities: list[dict[str, Any]]
+    relations: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class KBReindexResponse(BaseModel):

@@ -3,7 +3,7 @@
 - **Dataset:** `goldens/retriever.json` (60/60 items evaluated; 60 drafts)
 - **Main Model:** `gpt-4o-2024-08-06` | **Eval Judge Model:** `claude-3-5-sonnet-20241022`
 - **DeepEval Installed:** `False` (metrics: `ContextualRecallMetric`, `ContextualPrecisionMetric`, `ContextualRelevancyMetric`)
-- **FTS Tokenizer:** `sudachipy SplitMode.C` | **Embedder:** `DeterministicHashEmbedder (offline demo KB)` | **Reranker:** `FakeReranker (lexical, offline)`
+- **FTS Tokenizer:** `sudachipy SplitMode.C` | **Embedder:** `DeterministicHashEmbedder (EMBEDDING_MODE=fake)` | **Vector store:** `local` | **Reranker:** `FakeReranker (RERANK_MODE=fake)`
 - **Thresholds:** `TODO(owner)` (`evals/thresholds.yaml`)
 
 | Configuration | Scope | Count | Recall@5 | MRR@5 | nDCG@5 |

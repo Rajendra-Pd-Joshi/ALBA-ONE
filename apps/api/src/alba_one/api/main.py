@@ -37,6 +37,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     startup_env.setdefault("APP_ENV", settings.app_env)
     startup_env["LLM_MODE"] = settings.llm_mode
     startup_env["BEDROCK_MODE"] = settings.bedrock_mode
+    startup_env["EMBEDDING_MODE"] = settings.embedding_mode
+    startup_env["RERANK_MODE"] = settings.rerank_mode
+    startup_env["VECTOR_STORE_MODE"] = settings.vector_store_mode
+    startup_env["RERANK_FAILURE_POLICY"] = settings.rerank_failure_policy
+    startup_env.setdefault("EMBEDDING_MODEL", settings.embedding_model)
+    startup_env.setdefault("PINECONE_INDEX_NAME", settings.pinecone_index_name)
+    startup_env.setdefault("RERANK_PROVIDER", settings.rerank_provider)
     startup_env.setdefault("GATEWAY_PROVIDER", settings.gateway_provider)
     startup_env.setdefault("GATEWAY_BASE_URL", settings.gateway_base_url)
     startup_report = enforce_startup_checks(startup_env)

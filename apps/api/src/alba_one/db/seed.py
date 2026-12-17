@@ -1,10 +1,9 @@
-"""Idempotent demo seed loader (Step 3).
+"""Idempotent demo seed loader (Step 6: through real ingestion).
 
-Loads the synthetic demo company (``infra/seed/synthetic_demo_data.json``,
-labelled synthetic) through the real KB indexer, then persists documents +
-chunks (+ deterministic hash embeddings) to ``kb_documents``/``kb_chunks``.
-Re-running is a no-op in effect: same doc/chunk ids upserted, counts stable.
-Real company data ingestion is Step 6; this loader only proves the path.
+Loads the synthetic demo company (labelled synthetic) through
+``RetrievalService.ingest_document`` — PII redaction, chunking, embedding
+(fake labelled locally), DB + vector-store sync — and persists the demo
+ontology. Re-running is idempotent (content-hash skip).
 """
 
 from __future__ import annotations
@@ -16,13 +15,15 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alba_one.db import repositories as repo
-from alba_one.kb.indexer import KnowledgeBaseIndexer, build_default_demo_kb, find_repo_root
+from alba_one.kb.extractors import extract_documents_from_seed_snapshot
+from alba_one.kb.indexer import KnowledgeBaseIndexer, find_repo_root
+from alba_one.kb.ontology_logic import load_ontology_catalog
 
 
 def indexer_snapshot(
     indexer: KnowledgeBaseIndexer, *, tenant_id: str
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, list[float]]]:
-    """Plain-dict snapshot of an indexer's on-prem store for one tenant."""
+    """Plain-dict snapshot of an indexer's on-prem store (back-compat helper)."""
     documents: list[dict[str, Any]] = []
     for doc in indexer.onprem.documents.values():
         if doc.tenant_id != tenant_id:
@@ -48,23 +49,52 @@ def indexer_snapshot(
 async def seed_demo_data(
     session: AsyncSession, *, repo_root: str | Path | None = None
 ) -> dict[str, Any]:
-    """Seed synthetic demo KB into the DB idempotently; returns counts."""
+    """Seed synthetic demo KB + ontology via real ingestion; returns counts."""
+    from alba_one.core.config import get_settings
+    from alba_one.kb.service import RetrievalService
+
     root = Path(repo_root) if repo_root else find_repo_root()
-    indexer, ontology, report = build_default_demo_kb(repo_root=root)
-    tenant_id = ontology.tenant_id
-    documents, chunks, embeddings = indexer_snapshot(indexer, tenant_id=tenant_id)
-    await repo.persist_kb_snapshot(
-        session,
-        tenant_id=tenant_id,
-        documents=documents,
-        chunks=chunks,
-        embeddings=embeddings,
+    ontology = load_ontology_catalog(root / "config" / "ontology_demo.yaml")
+    docs = extract_documents_from_seed_snapshot(
+        root / "infra" / "seed" / "synthetic_demo_data.json", ontology
     )
+    tenant_id = ontology.tenant_id
+    await repo.ensure_tenant_user(
+        session, tenant_id=tenant_id, user_id="system_kb_indexer", role="admin", lang="ja"
+    )
+    svc = RetrievalService(session, get_settings())
+    indexed = skipped = chunks_upserted = 0
+    for doc in docs:
+        result = await svc.ingest_document(
+            tenant_id=tenant_id,
+            title=doc.title,
+            text=doc.text,
+            lang=doc.lang,
+            entity_type=doc.entity_type,
+            acl_tags=list(doc.acl_tags),
+            entity_ids=list(doc.entity_ids),
+            valid_from=doc.valid_from,
+            valid_to=doc.valid_to,
+            source_table=doc.source_table,
+            source_pk=doc.source_pk,
+            document_id=doc.doc_id,
+            is_synthetic=True,
+            structured_metadata=dict(doc.structured_metadata),
+        )
+        if result["status"] == "skipped_unchanged":
+            skipped += 1
+        else:
+            indexed += 1
+            chunks_upserted += int(result["chunks_upserted"])
+    ontology_result = await svc.seed_demo_ontology(repo_root=root)
     counts = await repo.kb_status_counts(session, tenant_id=tenant_id)
     return {
         "tenant_id": tenant_id,
         "is_synthetic": True,
-        "documents_indexed": report.documents_indexed,
-        "chunks_upserted": report.chunks_upserted,
+        "documents_indexed": indexed,
+        "documents_skipped_unchanged": skipped,
+        "chunks_upserted": chunks_upserted,
+        "ontology": ontology_result,
+        "provenance": svc.provenance(tenant_id),
         **counts,
     }

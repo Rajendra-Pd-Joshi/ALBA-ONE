@@ -231,6 +231,16 @@ class KBDocumentORM(Base, TenantScopedMixin):
     acl_tags: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    # Step 6 ingestion fields (entity_type mirrors pillar for new writes).
+    entity_type: Mapped[str] = mapped_column(String(64), default="", index=True, nullable=False)
+    source_pk: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    valid_from: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    valid_to: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    chunking_strategy: Mapped[str] = mapped_column(
+        String(64), default="parent_child", nullable=False
+    )
+    embedding_model: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    embedding_mode: Mapped[str] = mapped_column(String(16), default="fake", nullable=False)
 
 
 class KBChunkORM(Base, TenantScopedMixin):
@@ -254,6 +264,9 @@ class KBChunkORM(Base, TenantScopedMixin):
     entity_type: Mapped[str] = mapped_column(String(64), default="", index=True, nullable=False)
     embedding: Mapped[list[float] | None] = mapped_column(EmbeddingVector, nullable=True)
     metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    valid_from: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    valid_to: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    parent_chunk_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
 
 class EvalRunORM(Base, TenantScopedMixin):
@@ -373,3 +386,42 @@ class DecisionCheckpointORM(Base, TenantScopedMixin):
     action: Mapped[str | None] = mapped_column(String(64), nullable=True)
     checkpoint_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     resumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class OntologyEntityORM(Base, TenantScopedMixin):
+    """Business-meaning entity definition (`ontology_entities`, Step 6).
+
+    Companies/products/equipment/vessels/routes/staff/model releases with
+    relationships, authority (ACL tags + owner role) and decision fields.
+    Tenant-scoped; demo seed is labelled ``is_synthetic``.
+    """
+
+    __tablename__ = "ontology_entities"
+    __table_args__ = (UniqueConstraint("tenant_id", "entity_type", name="uq_ontology_entity_type"),)
+
+    id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    entity_type: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    label_ja: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    label_en: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    source_view: Mapped[str] = mapped_column(String(128), default="", nullable=False)
+    source_table: Mapped[str] = mapped_column(String(128), default="", nullable=False)
+    primary_key: Mapped[str] = mapped_column(String(128), default="id", nullable=False)
+    acl_tags: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    attributes: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    decision_fields: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    authority_role: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+
+
+class OntologyRelationORM(Base, TenantScopedMixin):
+    """Relationship between ontology entities (`ontology_relations`, Step 6)."""
+
+    __tablename__ = "ontology_relations"
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_ontology_relation_name"),)
+
+    id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    name: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    from_entity: Mapped[str] = mapped_column(String(64), nullable=False)
+    to_entity: Mapped[str] = mapped_column(String(64), nullable=False)
+    join_condition: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    description_ja: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    description_en: Mapped[str] = mapped_column(Text, default="", nullable=False)
