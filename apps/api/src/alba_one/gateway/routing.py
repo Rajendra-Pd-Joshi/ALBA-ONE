@@ -11,13 +11,17 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-SUPPORTED_GATEWAYS: frozenset[str] = frozenset({"portkey", "bifrost", "tensorzero", "mesh"})
+SUPPORTED_GATEWAYS: frozenset[str] = frozenset(
+    {"portkey", "bifrost", "tensorzero", "mesh", "openai", "openrouter"}
+)
 
 METADATA_HEADER_BY_PROVIDER: dict[str, str] = {
     "portkey": "x-portkey-metadata",
     "bifrost": "x-bf-metadata",
     "tensorzero": "x-tensorzero-tags",
     "mesh": "x-mesh-metadata",
+    "openai": "x-alba-metadata",
+    "openrouter": "x-alba-metadata",
 }
 
 
@@ -97,12 +101,16 @@ def build_gateway_headers(
                 ],
             }
             headers["x-portkey-config"] = json.dumps(portkey_routing, separators=(",", ":"))
-    else:
+    elif norm_provider not in ("openai", "openrouter"):
+        # Direct OpenAI/OpenRouter: bearer auth is the gateway key itself
+        # (passed as the ChatOpenAI api_key); no extra key header.
         headers["x-gateway-api-key"] = gateway_api_key
 
     if extra_headers:
+        # Operator extras (e.g. x-portkey-provider) may add headers but must
+        # never override tenant/task/prompt-version audit headers (Step 5).
         for k, v in extra_headers.items():
-            headers[str(k)] = str(v)
+            headers.setdefault(str(k), str(v))
 
     return headers
 

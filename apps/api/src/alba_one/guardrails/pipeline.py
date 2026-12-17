@@ -41,11 +41,20 @@ class GuardrailPipeline:
         bedrock_client: BedrockRuntimePort | None = None,
         default_mode: GuardrailModeType = "enforce",
         layer_modes: dict[str, GuardrailModeType] | None = None,
+        bedrock_mode: str = "fake",
+        guardrail_id: str = "gr-alba-standard",
+        guardrail_version: str = "1",
+        ops_limits: Any | None = None,
     ) -> None:
         self.bedrock_client = bedrock_client or FakeBedrockClient()
         self.default_mode = default_mode
         self.layer_modes = dict(layer_modes or {})
         self.event_log: list[GuardrailEventRecord] = []
+        # Step 5: fake Bedrock is labelled in every event; live uses boto3.
+        self.bedrock_mode = bedrock_mode
+        self.guardrail_id = guardrail_id
+        self.guardrail_version = guardrail_version
+        self.ops_limits = ops_limits
 
     def _ctx_for_layer(self, layer: str, base_ctx: GuardrailContext) -> GuardrailContext:
         mode = self.layer_modes.get(layer, base_ctx.mode or self.default_mode)
@@ -60,8 +69,48 @@ class GuardrailPipeline:
 
     def _record(self, res: GuardrailResult) -> GuardrailResult:
         if res.event is not None:
+            res.event.details.setdefault("bedrock_mode", self.bedrock_mode)
             self.event_log.append(res.event)
         return res
+
+    async def check_input_async(
+        self, payload: dict[str, Any] | str, ctx: GuardrailContext
+    ) -> GuardrailResult:
+        return self._record(
+            await input_layer.check_async(
+                payload,
+                self._ctx_for_layer("input", ctx),
+                bedrock_client=self.bedrock_client,
+                guardrail_id=self.guardrail_id,
+                guardrail_version=self.guardrail_version,
+            )
+        )
+
+    async def check_output_async(
+        self, payload: dict[str, Any], ctx: GuardrailContext
+    ) -> GuardrailResult:
+        return self._record(
+            await output_layer.check_async(
+                payload,
+                self._ctx_for_layer("output", ctx),
+                bedrock_client=self.bedrock_client,
+                guardrail_id=self.guardrail_id,
+                guardrail_version=self.guardrail_version,
+            )
+        )
+
+    async def check_retriever_chunk_async(
+        self, chunk: dict[str, Any], ctx: GuardrailContext
+    ) -> GuardrailResult:
+        return self._record(
+            await retriever_layer.check_chunk_async(
+                chunk,
+                self._ctx_for_layer("retriever", ctx),
+                bedrock_client=self.bedrock_client,
+                guardrail_id=self.guardrail_id,
+                guardrail_version=self.guardrail_version,
+            )
+        )
 
     def check_prompt(self, payload: dict[str, Any] | str, ctx: GuardrailContext) -> GuardrailResult:
         return self._record(prompt_layer.check(payload, self._ctx_for_layer("prompt", ctx)))
@@ -72,6 +121,8 @@ class GuardrailPipeline:
                 payload,
                 self._ctx_for_layer("input", ctx),
                 bedrock_client=self.bedrock_client,
+                guardrail_id=self.guardrail_id,
+                guardrail_version=self.guardrail_version,
             )
         )
 
@@ -102,7 +153,39 @@ class GuardrailPipeline:
         return self._record(hitl_layer.check(payload, self._ctx_for_layer("hitl", ctx)))
 
     def check_ops(self, payload: dict[str, Any], ctx: GuardrailContext) -> GuardrailResult:
-        return self._record(ops_layer.check(payload, self._ctx_for_layer("ops", ctx)))
+        return self._record(
+            ops_layer.check(payload, self._ctx_for_layer("ops", ctx), limits=self.ops_limits)
+        )
+
+
+def build_guardrail_pipeline(settings: Any) -> GuardrailPipeline:
+    """Pipeline from Settings (Step 5): fake Bedrock labelled, live boto3."""
+    from alba_one.guardrails.bedrock import Boto3BedrockRuntimeClient
+    from alba_one.guardrails.ops_layer import OperationalGuardrailLimits
+
+    if getattr(settings, "bedrock_mode", "fake") == "live":
+        client: BedrockRuntimePort = Boto3BedrockRuntimeClient(region_name=settings.aws_region)
+        bedrock_mode = "live"
+    else:
+        client = FakeBedrockClient()
+        bedrock_mode = "fake"
+    limits = OperationalGuardrailLimits(
+        kill_switch=settings.ops_kill_switch,
+        max_tokens_per_request=settings.ops_max_tokens_per_request,
+        max_cost_usd_per_request=settings.ops_max_cost_usd_per_request,
+        max_cost_usd_per_tenant_daily=settings.ops_max_cost_usd_per_tenant_daily,
+        max_graph_steps=settings.ops_max_graph_steps,
+        max_tool_calls_per_run=settings.ops_max_tool_calls_per_run,
+        fallback_model=(settings.fallback_model_list or [settings.main_model])[0],
+    )
+    return GuardrailPipeline(
+        bedrock_client=client,
+        default_mode=settings.guardrail_mode,
+        bedrock_mode=bedrock_mode,
+        guardrail_id=settings.bedrock_guardrail_id,
+        guardrail_version=settings.bedrock_guardrail_version,
+        ops_limits=limits,
+    )
 
 
 def run_acceptance_demo() -> dict[str, Any]:

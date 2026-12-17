@@ -98,3 +98,62 @@ class ExactMatchLLMCache:
         ttl = ttl_override if ttl_override is not None else self._ttl_seconds
         self._redis.setex(key, ttl, json.dumps(envelope, ensure_ascii=False))
         return True
+
+
+class InMemoryKeyValue:
+    """Labelled in-process Redis double for local/test (`memory://`)."""
+
+    def __init__(self) -> None:
+        self._store: dict[str, tuple[float, str]] = {}
+
+    def get(self, name: str) -> str | None:
+        import time
+
+        entry = self._store.get(name)
+        if entry is None:
+            return None
+        expires_at, value = entry
+        if time.time() >= expires_at:
+            del self._store[name]
+            return None
+        return value
+
+    def setex(self, name: str, time: int, value: str) -> bool:
+        import time as _time
+
+        self._store[name] = (_time.time() + time, value)
+        return True
+
+
+_CACHE_BUILD_CACHE: dict[str, tuple[ExactMatchLLMCache | None, str]] = {}
+
+
+def build_llm_cache(
+    redis_url: str, ttl_seconds: int = 86400
+) -> tuple[ExactMatchLLMCache | None, str]:
+    """Exact-match cache + backend label (Step 5).
+
+    `memory://` -> in-memory double (`"in_memory"`, local/test only).
+    Reachable Redis -> `"redis"`. Unreachable Redis -> `(None,
+    "unavailable")`: cache fails open, the LLM call still runs, and the
+    backend label is recorded in decision metadata — never silently fake.
+    """
+    cache_key = f"{redis_url}|{ttl_seconds}"
+    if cache_key in _CACHE_BUILD_CACHE:
+        return _CACHE_BUILD_CACHE[cache_key]
+    result: tuple[ExactMatchLLMCache | None, str]
+    if not redis_url or redis_url.startswith("memory://"):
+        result = (ExactMatchLLMCache(InMemoryKeyValue(), ttl_seconds=ttl_seconds), "in_memory")
+    else:
+        try:
+            import redis as redis_lib
+
+            client = redis_lib.Redis.from_url(
+                redis_url, socket_connect_timeout=0.25, socket_timeout=0.25
+            )
+            client.ping()
+            result = (ExactMatchLLMCache(client, ttl_seconds=ttl_seconds), "redis")
+        except Exception:
+            result = (None, "unavailable")
+    _CACHE_BUILD_CACHE[cache_key] = result
+    return result

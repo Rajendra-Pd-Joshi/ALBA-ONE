@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     enable_multimodal_rag: bool = Field(default=False)
 
     # 4. LLM Gateway
+    # Step 5: fake = deterministic local/test provider, clearly labelled in
+    # every decision record; live = real gateway calls (keys + spend cap are
+    # a user gate). Fake is forbidden in staging/production (startup checks).
+    llm_mode: str = Field(default="fake")
     gateway_provider: str = Field(default="portkey")
     gateway_base_url: str = Field(..., min_length=1)
     gateway_api_key: str = Field(..., min_length=1)
@@ -97,6 +101,9 @@ class Settings(BaseSettings):
     bedrock_guardrail_version: str = Field(..., min_length=1)
     bedrock_guardrail_tier: str = Field(default="STANDARD")
     bedrock_guardrail_cross_region_profile: str = Field(default="apac.guardrail.v1:0")
+    # Step 5: fake = FakeBedrockClient (local/test, labelled in events);
+    # live = boto3 bedrock-runtime ApplyGuardrail. Fake forbidden in prod.
+    bedrock_mode: str = Field(default="fake")
     guardrail_mode: str = Field(default="enforce")
     allow_guardrail_monitor_in_prod: bool = Field(default=False)
     fetch_domain_policy: str = Field(default="denylist")
@@ -110,7 +117,7 @@ class Settings(BaseSettings):
     ops_max_tokens_per_request: int = Field(default=32000, ge=100)
     ops_max_cost_usd_per_request: float = Field(default=1.50, gt=0.0)
     ops_max_cost_usd_per_tenant_daily: float = Field(default=250.0, gt=0.0)
-    ops_max_graph_steps: int = Field(default=15, ge=1)
+    ops_max_graph_steps: int = Field(default=50, ge=1)
     ops_max_tool_calls_per_run: int = Field(default=10, ge=1)
     ops_kill_switch: bool = Field(default=False)
 
@@ -163,6 +170,14 @@ class Settings(BaseSettings):
         cleaned = v.strip().lower()
         if cleaned not in ("cohere_direct", "gateway"):
             raise ValueError("RERANK_PROVIDER must be 'cohere_direct' or 'gateway'.")
+        return cleaned
+
+    @field_validator("llm_mode", "bedrock_mode")
+    @classmethod
+    def validate_fake_live_mode(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if cleaned not in ("fake", "live"):
+            raise ValueError("LLM_MODE / BEDROCK_MODE must be 'fake' or 'live'.")
         return cleaned
 
     @field_validator("guardrail_mode")

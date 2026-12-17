@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import time
 import uuid
@@ -95,6 +96,20 @@ def load_mcp_registry(registry_path: str | Path | None = None) -> dict[str, MCPS
     return out
 
 
+def _redact_pii_recursive(value: Any) -> Any:
+    """Mask PII in every string leaf of a tool result (Step 5 output scan)."""
+    from alba_one.kb.pii import PIIRedactor
+
+    redactor = PIIRedactor()
+    if isinstance(value, str):
+        return redactor.redact(value).redacted_text
+    if isinstance(value, dict):
+        return {k: _redact_pii_recursive(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact_pii_recursive(v) for v in value]
+    return value
+
+
 class MCPServerAuditRuntime:
     """Wraps MCP tool execution with bearer auth, Layer 5 tool guardrail, timeout, and `tool_calls` logging."""
 
@@ -175,6 +190,38 @@ class MCPServerAuditRuntime:
         raw_result = handler(sanitized_args)
         elapsed_ms = round((time.perf_counter() - start) * 1000.0 + simulated_latency_ms, 2)
 
+        # Step 5: Layer 5 tool-OUTPUT scan actually receives the output
+        # (Step 1 audit: previously only the pre-call check ran).
+        guardrail_events: list[dict[str, Any]] = []
+        if pre_res.event is not None:
+            pre_event = asdict(pre_res.event)
+            pre_event["details"].setdefault("bedrock_mode", "not_applicable_tool_layer")
+            guardrail_events.append(pre_event)
+        output_text = json.dumps(raw_result, ensure_ascii=False, default=str)
+        post_res = tool_layer.check(
+            {
+                "mcp_server": self.server_name,
+                "tool_name": tool_name,
+                "arguments": sanitized_args,
+                "approval_id": approval_id,
+                "user_confirmed": user_confirmed,
+                "tool_output": output_text,
+            },
+            ctx,
+        )
+        if post_res.event is not None:
+            post_event = asdict(post_res.event)
+            post_event["details"].setdefault("bedrock_mode", "not_applicable_tool_layer")
+            guardrail_events.append(post_event)
+        if post_res.action == "block":
+            raise MCPToolExecutionError(
+                code=post_res.policy.upper(),
+                message_ja=f"ツール出力ガードレール（{post_res.policy}）により結果が拒否されました。",
+                message_en=f"Blocked by tool-output guardrail policy ({post_res.policy}).",
+            )
+        if post_res.action == "mask":
+            raw_result = _redact_pii_recursive(raw_result)
+
         spec = tool_layer.TOOL_CATALOG.get((self.server_name, tool_name), {"class": "read"})
         t_class = str(spec["class"])
 
@@ -200,6 +247,7 @@ class MCPServerAuditRuntime:
             "latency_ms": elapsed_ms,
             "data": raw_result,
             "audit": asdict(entry),
+            "guardrail_events": guardrail_events,
         }
 
 

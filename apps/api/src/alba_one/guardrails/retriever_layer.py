@@ -90,6 +90,8 @@ async def check_chunk_async(
     *,
     bedrock_client: BedrockRuntimePort | None = None,
     redactor: PIIRedactor | None = None,
+    guardrail_id: str = "gr-alba-standard",
+    guardrail_version: str = "1",
 ) -> GuardrailResult:
     """Evaluate a single retrieved chunk with Bedrock `INPUT` and local ACL/PII/injection checks in parallel."""
     red = redactor or PIIRedactor()
@@ -105,6 +107,8 @@ async def check_chunk_async(
         source="INPUT",
         layer="retriever",
         ctx=ctx,
+        guardrail_id=guardrail_id,
+        guardrail_version=guardrail_version,
     )
 
 
@@ -113,6 +117,8 @@ def check(
     ctx: GuardrailContext,
     *,
     bedrock_client: BedrockRuntimePort | None = None,
+    guardrail_id: str = "gr-alba-standard",
+    guardrail_version: str = "1",
 ) -> GuardrailResult:
     """Synchronous Layer 4 entrypoint: `check(chunk_dict, ctx) -> GuardrailResult`."""
     return asyncio.run(check_chunk_async(payload, ctx, bedrock_client=bedrock_client))

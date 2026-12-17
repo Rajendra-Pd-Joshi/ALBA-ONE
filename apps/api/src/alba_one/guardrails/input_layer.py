@@ -108,6 +108,8 @@ async def check_async(
     ctx: GuardrailContext,
     *,
     bedrock_client: BedrockRuntimePort | None = None,
+    guardrail_id: str = "gr-alba-standard",
+    guardrail_version: str = "1",
 ) -> GuardrailResult:
     """Async Layer 2 check running Bedrock `INPUT` and local validators concurrently via `asyncio.gather`."""
     text = payload if isinstance(payload, str) else str(payload.get("text", ""))
@@ -119,6 +121,8 @@ async def check_async(
         source="INPUT",
         layer="input",
         ctx=ctx,
+        guardrail_id=guardrail_id,
+        guardrail_version=guardrail_version,
     )
 
 
@@ -127,6 +131,8 @@ def check(
     ctx: GuardrailContext,
     *,
     bedrock_client: BedrockRuntimePort | None = None,
+    guardrail_id: str = "gr-alba-standard",
+    guardrail_version: str = "1",
 ) -> GuardrailResult:
     """Synchronous entrypoint for `input_layer.check(payload, ctx) -> GuardrailResult`."""
     return asyncio.run(check_async(payload, ctx, bedrock_client=bedrock_client))

@@ -1,4 +1,4 @@
-"""# STUB: Placeholder FastAPI routers for `chat`, `kb/pillars`, and `guardrail_events`.
+"""FastAPI routers for `kb/pillars` and `guardrail_events` (Step 5); `chat` remains a stub.
 
 (`tools` graduated in Phase 5; `decisions`, `approvals`, and `outcomes` graduated in Phase 7;
 `metrics` and `evals` graduated to `alba_one.api.metrics` in Phase 9.)
@@ -8,9 +8,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from alba_one.core.tenancy import get_tenant_context, require_permission
+from alba_one.db import repositories as repo
+from alba_one.db.session import get_db_session
 from alba_one.schemas.common import TenantContext, UserContext
 
 chat_router = APIRouter(prefix="/api/v1/chat", tags=["chat"])
@@ -45,3 +48,23 @@ async def list_pillars(
             },
         ],
     }
+
+
+@guardrail_events_router.get("")
+async def list_guardrail_events_endpoint(
+    decision_id: str | None = Query(default=None),
+    layer: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+    tenant: TenantContext = Depends(get_tenant_context),
+    user: UserContext = Depends(require_permission("decisions:read")),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """Tenant-scoped guardrail audit events across all 7 layers (Step 5)."""
+    items = await repo.list_guardrail_events(
+        session,
+        tenant_id=tenant.tenant_id,
+        decision_id=decision_id,
+        layer=layer,
+        limit=limit,
+    )
+    return {"tenant_id": tenant.tenant_id, "user_id": user.user_id, "items": items}

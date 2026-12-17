@@ -24,7 +24,7 @@ class OperationalGuardrailLimits:
     max_tokens_per_request: int = 32000
     max_cost_usd_per_request: float = 1.50
     max_cost_usd_per_tenant_daily: float = 250.00
-    max_graph_steps: int = 15
+    max_graph_steps: int = 50
     max_tool_calls_per_run: int = 10
     circuit_breaker_failure_threshold: int = 3
     fallback_model: str = "gpt-4o-mini-2024-07-18"

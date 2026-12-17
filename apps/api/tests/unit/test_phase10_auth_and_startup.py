@@ -109,6 +109,13 @@ def _valid_prod_env() -> dict[str, str]:
         "GUARDRAIL_MODE": "enforce",
         "FETCH_DOMAIN_POLICY": "denylist",
         "OUTBOUND_QUERY_POLICY": "block",
+        "LLM_MODE": "live",
+        "BEDROCK_MODE": "live",
+        "GATEWAY_PROVIDER": "portkey",
+        "GATEWAY_BASE_URL": "https://api.portkey.ai/v1",
+        "MAIN_MODEL": "gpt-4o-2024-08-06",
+        "JUDGE_MODEL": "gpt-4o-2024-08-06",
+        "MODEL_PRICES_JSON": '{"gpt-4o-2024-08-06": {"input_per_1m": 2.5, "output_per_1m": 10.0}}',
     }
 
 

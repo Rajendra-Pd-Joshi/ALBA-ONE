@@ -98,3 +98,59 @@ def create_chat_model(
         return primary_llm.with_fallbacks(fallback_llms)  # type: ignore[return-value]
 
     return primary_llm
+
+
+def create_structured_chat_model(
+    *,
+    metadata: GatewayCallMetadata,
+    schema: Any,
+    model_role: str = "main",
+    temperature: float = 0.0,
+    settings: Settings | None = None,
+) -> Any:
+    """Structured-output runnable for `schema` (Step 5).
+
+    `with_structured_output(..., include_raw=True)` is applied to the
+    primary and to each fallback model *before* `with_fallbacks`, because
+    `RunnableWithFallbacks` itself has no structured-output method.
+    `include_raw=True` returns `{raw, parsed, parsing_error}` so callers
+    record usage/model metadata and treat parse failures explicitly.
+    """
+    cfg = settings or get_settings()
+    primary = create_chat_model(
+        metadata=metadata,
+        model_role=model_role,
+        temperature=temperature,
+        with_fallbacks=False,
+        settings=cfg,
+    )
+    chain = resolve_fallback_chain(
+        {
+            "main": cfg.main_model,
+            "judge": cfg.judge_model,
+            "eval_judge": cfg.eval_judge_model,
+        }[model_role],
+        cfg.fallback_model_list,
+    )
+    structured_primary = primary.with_structured_output(schema, include_raw=True)
+    if len(chain) <= 1:
+        return structured_primary
+    fallbacks = []
+    for model_name in chain[1:]:
+        # Reuse create_chat_model plumbing via a settings copy pinned to the
+        # fallback model for this role.
+        role_field = {
+            "main": "main_model",
+            "judge": "judge_model",
+            "eval_judge": "eval_judge_model",
+        }[model_role]
+        fb_settings = cfg.model_copy(update={role_field: model_name, "fallback_models": ""})
+        fb = create_chat_model(
+            metadata=metadata,
+            model_role=model_role,
+            temperature=temperature,
+            with_fallbacks=False,
+            settings=fb_settings,
+        )
+        fallbacks.append(fb.with_structured_output(schema, include_raw=True))
+    return structured_primary.with_fallbacks(fallbacks)

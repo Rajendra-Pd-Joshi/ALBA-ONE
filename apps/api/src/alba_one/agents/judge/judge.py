@@ -82,6 +82,25 @@ def compute_recommendation_hash(
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
 
 
+@dataclass(frozen=True)
+class JudgeProposalInput:
+    """LLM (or deterministic fake) judge proposal, merged before hashing.
+
+    ``None`` fields mean "use the deterministic default", so the fake
+    provider reproduces the pre-Step-5 recommendation exactly. Gates a-g
+    still cap the verdict after the proposal; conditions merge before the
+    recommendation hash is computed.
+    """
+
+    proposed_verdict: RecommendationVerdictType
+    leading_option_id: str | None = None
+    rationale: str | None = None
+    conditions: list[str] = field(default_factory=list)
+    risks: list[str] | None = None
+    cited_hypothesis_ids: list[str] | None = None
+    cited_evidence_ids: list[str] | None = None
+
+
 def run_decision_judge(
     *,
     decision_id: str,
@@ -96,21 +115,33 @@ def run_decision_judge(
     weights_reviewed_by_override: str | None = None,
     qualitative_cells: dict[tuple[str, str], dict[str, str]] | None = None,
     version: int = 1,
+    proposal: JudgeProposalInput | None = None,
+    comparison_table: ComparisonTable | None = None,
 ) -> JudgeRecommendationOutput:
     """Build `ComparisonTable`, evaluate ceiling rules `a`–`g`, and emit a conclusion-first recommendation."""
-    reviewed_by, criteria = load_decision_criteria(
-        workflow, weights_reviewed_by_override=weights_reviewed_by_override
-    )
-    table = build_comparison_table(
-        hypotheses,
-        ledger,
-        criteria,
-        workflow=workflow,
-        weights_reviewed_by=reviewed_by,
-        qualitative_cells=qualitative_cells,
-    )
+    if proposal is not None:
+        proposed_verdict = proposal.proposed_verdict
+        if leading_option_id is None:
+            leading_option_id = proposal.leading_option_id
+    if comparison_table is not None:
+        table = comparison_table
+    else:
+        reviewed_by, criteria = load_decision_criteria(
+            workflow, weights_reviewed_by_override=weights_reviewed_by_override
+        )
+        table = build_comparison_table(
+            hypotheses,
+            ledger,
+            criteria,
+            workflow=workflow,
+            weights_reviewed_by=reviewed_by,
+            qualitative_cells=qualitative_cells,
+        )
 
     non_baseline = [h for h in hypotheses if not h.is_baseline]
+    valid_lead_ids = {h.hypothesis_id for h in hypotheses}
+    if leading_option_id not in valid_lead_ids:
+        leading_option_id = None
     lead_id = leading_option_id or (non_baseline[0].hypothesis_id if non_baseline else None)
 
     gate_res = apply_verdict_ceiling_gates(
@@ -124,7 +155,19 @@ def run_decision_judge(
     final_verdict = gate_res.final_verdict
     cited_hyps = [h.hypothesis_id for h in hypotheses]
     cited_evs = sorted({c.evidence_id for h in hypotheses for c in h.citations})
+    if proposal is not None and proposal.cited_hypothesis_ids:
+        subset = [h for h in proposal.cited_hypothesis_ids if h in set(cited_hyps)]
+        if subset:
+            cited_hyps = subset
+    if proposal is not None and proposal.cited_evidence_ids:
+        subset_ev = sorted({e for e in proposal.cited_evidence_ids if e in set(cited_evs)})
+        if subset_ev:
+            cited_evs = subset_ev
     base_conditions = list(gate_res.auto_added_conditions)
+    if proposal is not None:
+        for cond in proposal.conditions:
+            if cond.strip() and cond not in base_conditions:
+                base_conditions.append(cond)
     if final_verdict == "recommend_approve_with_conditions" and not base_conditions:
         base_conditions.append(
             "Monitor canary metrics and verify operational constraints during initial rollout."
@@ -147,6 +190,14 @@ def run_decision_judge(
             f"{gate_res.gates_applied or ['none']} yield `{final_verdict}`. "
             f"Cited evidence: {', '.join(cited_evs) or 'none'}."
         )
+
+    if proposal is not None and proposal.rationale and proposal.rationale.strip():
+        if final_verdict != proposed_verdict:
+            # Gates overrode the LLM: deterministic conclusion first, LLM
+            # text kept only as analysis (never as the verdict claim).
+            rationale = rationale + " " + proposal.rationale.strip()
+        else:
+            rationale = proposal.rationale.strip()
 
     ledger_snap = f"lsnap_{hashlib.sha256(json.dumps(cited_evs).encode('utf-8')).hexdigest()[:12]}"
     rec_hash = compute_recommendation_hash(
@@ -175,7 +226,11 @@ def run_decision_judge(
         options_compared=[h.option_label for h in hypotheses] or ["none"],
         rationale=rationale,
         conditions=base_conditions,
-        risks=[r for h in hypotheses for r in h.risks][:5],
+        risks=(
+            list(proposal.risks)[:5]
+            if proposal is not None and proposal.risks
+            else [r for h in hypotheses for r in h.risks][:5]
+        ),
         cited_hypothesis_ids=cited_hyps,
         cited_evidence_ids=cited_evs,
         comparison_table=table,

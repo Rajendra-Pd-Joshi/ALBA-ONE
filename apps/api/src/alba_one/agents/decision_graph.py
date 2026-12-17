@@ -12,8 +12,12 @@ Compiled ``StateGraph`` for the main ALBA ONE decision flow:
                                     --> outcome (interrupt)
                                     --> writeback (interrupt) -> END
 
-Nodes call the existing deterministic planner / synthesizer / validator /
-judge logic (LLM wiring is Step 5) — there is no parallel fake pipeline.
+Step 5: hypothesise/judge call the decision LLM service (fake deterministic
+provider labelled in metadata, or live gateway structured output) and all
+7 guardrail layers are enforced in the graph path (prompt/input in ask,
+retriever+tool in retrieve, output+hitl+ops in judge, ops budget after
+every LLM call). Guardrail events and LLM call metadata accumulate in
+state and persist via the API.
 State is plain JSON-serializable data so checkpoints survive process
 restart. Checkpointer selection by ``DATABASE_URL``:
 
@@ -50,17 +54,22 @@ from alba_one.agents.hypothesis.planner import (
     build_round2_plan,
     execute_gathering_round,
 )
-from alba_one.agents.hypothesis.synthesizer import (
-    build_default_hypothesis_drafts,
-    validate_and_repair_hypotheses,
-)
+from alba_one.agents.hypothesis.synthesizer import validate_and_repair_hypotheses
 from alba_one.agents.hypothesis.validator import (
     LLMCitationDraft,
     LLMHypothesisDraft,
     ResolvedEvidenceCitation,
     ValidatedHypothesis,
 )
+from alba_one.agents.judge.comparison import build_comparison_table, load_decision_criteria
 from alba_one.agents.judge.judge import run_decision_judge
+from alba_one.agents.llm_service import (
+    DecisionLLMService,
+    FakeDecisionLLMService,
+    build_decision_llm_service,
+)
+from alba_one.guardrails.pipeline import GuardrailPipeline, build_guardrail_pipeline
+from alba_one.guardrails.types import GuardrailContext, GuardrailResult
 
 MAX_EVIDENCE_LOOPS = 2
 
@@ -102,6 +111,15 @@ class DecisionGraphState(TypedDict, total=False):
     writeback_result: dict[str, Any]
     tracked_conditions: list[dict[str, Any]]
     events: list[dict[str, Any]]
+    requester_role: str
+    llm_mode: str
+    llm_calls: list[dict[str, Any]]
+    guardrail_events: list[dict[str, Any]]
+    guardrail_blocked: dict[str, Any]
+    ops_tokens_used: int
+    ops_cost_usd: float
+    tenant_daily_cost_usd: float
+    ops_blocked: bool
     created_at: str
     approval_due_at: str
     outcome_review_due_at: str
@@ -217,6 +235,20 @@ def _hypotheses_from_state(state: DecisionGraphState) -> list[ValidatedHypothesi
     return out
 
 
+def _guardrail_ctx(state: DecisionGraphState) -> GuardrailContext:
+    return GuardrailContext(
+        tenant_id=state["tenant_id"],
+        user_id=state.get("requester_id", "user_analyst_01"),
+        role=state.get("requester_role", "analyst"),
+        lang=state.get("lang", "ja"),
+        decision_id=state["decision_id"],
+    )
+
+
+def _event_dicts(results: list[GuardrailResult]) -> list[dict[str, Any]]:
+    return [asdict(r.event) for r in results if r.event is not None]
+
+
 def build_decision_graph(
     *,
     checkpointer: BaseCheckpointSaver[Any] | None = None,
@@ -224,29 +256,94 @@ def build_decision_graph(
     draft_generator: DraftGenerator | None = None,
     max_evidence_loops: int = MAX_EVIDENCE_LOOPS,
     budgets: HypothesisGatheringBudgets | None = None,
+    llm_service: DecisionLLMService | None = None,
+    guardrail_pipeline: GuardrailPipeline | None = None,
 ) -> Any:
-    """Compile the main decision StateGraph with real conditional routing."""
-    active_budgets = budgets or HypothesisGatheringBudgets()
+    """Compile the main decision StateGraph with real conditional routing.
 
-    def ask(state: DecisionGraphState) -> dict[str, Any]:
-        questions = clarification_questions(state["question"], lang=state.get("lang", "ja"))
+    Defaults are the labelled fake LLM provider + fake-Bedrock guardrail
+    pipeline so graph-only callers/tests run offline; the API passes
+    settings-built services (live when ``LLM_MODE=live``).
+    """
+    active_budgets = budgets or HypothesisGatheringBudgets()
+    llm: DecisionLLMService = llm_service or FakeDecisionLLMService()
+    pipeline = guardrail_pipeline or GuardrailPipeline()
+
+    def _ops_check(
+        state: DecisionGraphState, *, extra_tokens: int = 0, extra_cost: float = 0.0
+    ) -> GuardrailResult:
+        return pipeline.check_ops(
+            {
+                "tokens_used": int(state.get("ops_tokens_used", 0)) + extra_tokens,
+                "request_cost_usd": float(state.get("ops_cost_usd", 0.0)) + extra_cost,
+                "tenant_daily_cost_usd": float(state.get("tenant_daily_cost_usd", 0.0))
+                + float(state.get("ops_cost_usd", 0.0))
+                + extra_cost,
+                "graph_steps": len(state.get("events", [])),
+                # Per-run tool cap is enforced by the planner budgets each
+                # retrieve visit; cumulative calls across evidence loops are
+                # bounded by max_evidence_loops, not this per-run cap.
+                "tool_calls_count": min(
+                    int(state.get("total_tool_calls", 0)),
+                    active_budgets.max_tool_calls_per_run,
+                ),
+            },
+            _guardrail_ctx(state),
+        )
+
+    def _blocked_updates(
+        state: DecisionGraphState, node: str, results: list[GuardrailResult]
+    ) -> dict[str, Any]:
+        blocked = next(r for r in results if r.action == "block")
+        return _with_event(
+            state,
+            node,
+            "blocked",
+            state="blocked",
+            guardrail_events=[*state.get("guardrail_events", []), *_event_dicts(results)],
+            guardrail_blocked={
+                "layer": blocked.layer,
+                "policy": blocked.policy,
+                "refusal_message": blocked.refusal_message,
+            },
+            llm_mode=llm.mode,
+        )
+
+    async def ask(state: DecisionGraphState) -> dict[str, Any]:
+        # Layers 1 (prompt), 2 (input), 7 (ops pre-check) enforced here.
+        ctx = _guardrail_ctx(state)
+        results = [
+            pipeline.check_prompt({"prompt_name": "decision_system", "version": "v1.0"}, ctx),
+            await pipeline.check_input_async(state["question"], ctx),
+            _ops_check(state),
+        ]
+        if any(r.action == "block" for r in results):
+            return _blocked_updates(state, "ask", results)
+        question = state["question"]
+        input_res = results[1]
+        if input_res.action == "mask" and isinstance(input_res.sanitized_payload, str):
+            question = input_res.sanitized_payload
+        questions = clarification_questions(question, lang=state.get("lang", "ja"))
         now = datetime.now(UTC)
         return _with_event(
             state,
             "ask",
             "clarifying" if questions else "gathering",
             state="clarifying" if questions else "gathering",
+            question=question,
             clarification_questions=questions,
             version=int(state.get("version", 1)),
             evidence_loops_used=int(state.get("evidence_loops_used", 0)),
             validation_retries=0,
+            llm_mode=llm.mode,
+            guardrail_events=[*state.get("guardrail_events", []), *_event_dicts(results)],
             created_at=state.get("created_at") or now.isoformat(),
             approval_due_at=state.get("approval_due_at") or (now + timedelta(hours=24)).isoformat(),
             outcome_review_due_at=state.get("outcome_review_due_at")
             or (now + timedelta(days=14)).isoformat(),
         )
 
-    def clarify(state: DecisionGraphState) -> dict[str, Any]:
+    async def clarify(state: DecisionGraphState) -> dict[str, Any]:
         answer = interrupt(
             {
                 "type": "clarification",
@@ -255,6 +352,13 @@ def build_decision_graph(
             }
         )
         text = str(answer.get("answer", "")) if isinstance(answer, dict) else str(answer)
+        # Layer 2 on the clarification answer too (post-interrupt code only
+        # runs on resume, so no duplicate LLM/guardrail work).
+        input_res = await pipeline.check_input_async(text, _guardrail_ctx(state))
+        if input_res.action == "block":
+            return _blocked_updates(state, "clarify", [input_res])
+        if input_res.action == "mask" and isinstance(input_res.sanitized_payload, str):
+            text = input_res.sanitized_payload
         return _with_event(
             state,
             "clarify",
@@ -262,6 +366,7 @@ def build_decision_graph(
             state="gathering",
             clarification_answer=text,
             question=f"{state['question']}\nClarification: {text}".strip(),
+            guardrail_events=[*state.get("guardrail_events", []), *_event_dicts([input_res])],
         )
 
     def rewrite_route(state: DecisionGraphState) -> dict[str, Any]:
@@ -300,35 +405,108 @@ def build_decision_graph(
             await execute_gathering_round(
                 2, r2, ledger, active_budgets, tool_executor=tool_executor
             )
+        # Layer 4 (retriever ACL/PII/injection) on every evidence item
+        # before it can reach an LLM prompt; Layer 5 tool events arrive
+        # via envelopes into ledger.guardrail_events.
+        ctx = _guardrail_ctx(state)
+        kept_items: list[dict[str, Any]] = []
+        retriever_results: list[GuardrailResult] = []
+        prior_ids = {str(i.get("evidence_id")) for i in state.get("ledger_items", [])}
+        for item in ledger.items():
+            if item.evidence_id in prior_ids:
+                kept_items.append(item.to_dict())  # already checked last visit
+                continue
+            chunk = {
+                "chunk_id": item.evidence_id,
+                "tenant_id": item.tenant_id,
+                "acl_tags": list(item.structured_data.get("acl_tags", []) or []),
+                "text": item.raw_text,
+                "external": item.external,
+            }
+            res = await pipeline.check_retriever_chunk_async(chunk, ctx)
+            retriever_results.append(res)
+            if res.action == "block":
+                continue  # poisoned / cross-tenant / ACL-denied: dropped
+            item_dict = item.to_dict()
+            if res.action == "mask":
+                if isinstance(res.sanitized_payload, dict):
+                    item_dict["raw_text"] = str(res.sanitized_payload.get("text", item.raw_text))
+                elif isinstance(res.sanitized_payload, str):
+                    item_dict["raw_text"] = res.sanitized_payload
+            kept_items.append(item_dict)
+        total_tool_calls = int(state.get("total_tool_calls", 0)) + ledger.total_tool_calls
+        ops_res = pipeline.check_ops(
+            {
+                "tokens_used": int(state.get("ops_tokens_used", 0)),
+                "request_cost_usd": float(state.get("ops_cost_usd", 0.0)),
+                "tenant_daily_cost_usd": float(state.get("tenant_daily_cost_usd", 0.0))
+                + float(state.get("ops_cost_usd", 0.0)),
+                "graph_steps": len(state.get("events", [])),
+                "tool_calls_count": ledger.total_tool_calls,
+            },
+            ctx,
+        )
         return _with_event(
             state,
             "retrieve",
             "gathering",
             state="gathering",
-            ledger_items=[it.to_dict() for it in ledger.items()],
+            ledger_items=kept_items,
             gaps=[g.to_dict() for g in ledger.gaps],
-            total_tool_calls=int(state.get("total_tool_calls", 0)) + ledger.total_tool_calls,
+            total_tool_calls=total_tool_calls,
+            guardrail_events=[
+                *state.get("guardrail_events", []),
+                *ledger.guardrail_events,
+                *_event_dicts(retriever_results),
+                *_event_dicts([ops_res]),
+            ],
         )
 
-    def hypothesise(state: DecisionGraphState) -> dict[str, Any]:
+    async def hypothesise(state: DecisionGraphState) -> dict[str, Any]:
         ledger = _ledger_from_state(state)
         if draft_generator is not None:
             drafts = draft_generator(
                 state["question"], ledger, state.get("lang", "ja"), active_budgets.max_options
             )
+            call_meta: dict[str, Any] = {
+                "task": "hypothesis_generation",
+                "mode": "injected",
+                "provider": "test_injected",
+                "cache": {"backend": "bypassed", "hit": False},
+                "usage": None,
+                "cost_usd": None,
+                "error": None,
+            }
         else:
-            drafts = build_default_hypothesis_drafts(
-                state["question"],
-                ledger,
+            drafts, call_meta = await llm.hypothesise(
+                question=state["question"],
+                ledger=ledger,
+                tenant_id=state["tenant_id"],
+                decision_id=state["decision_id"],
+                requester_id=state.get("requester_id", ""),
+                workflow=state.get("workflow", "delivery_planning"),
                 lang=state.get("lang", "ja"),
                 max_options=active_budgets.max_options,
             )
+        usage = call_meta.get("usage") or {}
+        tokens = int(state.get("ops_tokens_used", 0)) + int(usage.get("total_tokens", 0))
+        cost = float(state.get("ops_cost_usd", 0.0)) + float(call_meta.get("cost_usd") or 0.0)
+        # Layer 7 after the LLM call: budget exceeded routes to the human
+        # via judge needs_more_info (ops_blocked), never more LLM loops.
+        ops_res = _ops_check({**state, "ops_tokens_used": tokens, "ops_cost_usd": cost})
+        ops_blocked = ops_res.action == "block"
         return _with_event(
             state,
             "hypothesise",
             "hypotheses_ready",
             state="hypotheses_ready",
             draft_hypotheses=[asdict(d) for d in drafts],
+            llm_mode=llm.mode,
+            llm_calls=[*state.get("llm_calls", []), call_meta],
+            ops_tokens_used=tokens,
+            ops_cost_usd=cost,
+            ops_blocked=ops_blocked,
+            guardrail_events=[*state.get("guardrail_events", []), *_event_dicts([ops_res])],
         )
 
     def validate(state: DecisionGraphState) -> dict[str, Any]:
@@ -361,7 +539,11 @@ def build_decision_graph(
             drafts, ledger, run_tenant_id=state["tenant_id"]
         )
         retries = int(state.get("validation_retries", 0))
-        retry_pending = status == "insufficient_evidence" and retries < max_evidence_loops
+        retry_pending = (
+            status == "insufficient_evidence"
+            and retries < max_evidence_loops
+            and not state.get("ops_blocked")
+        )
         if retry_pending:
             retries += 1
         return _with_event(
@@ -375,7 +557,7 @@ def build_decision_graph(
             validation_retry_pending=retry_pending,
         )
 
-    def judge(state: DecisionGraphState) -> dict[str, Any]:
+    async def judge(state: DecisionGraphState) -> dict[str, Any]:
         ledger = _ledger_from_state(state)
         stored_calcs: dict[str, dict[str, Any]] = {}
         for item in state.get("ledger_items", []):
@@ -383,29 +565,125 @@ def build_decision_graph(
                 data = dict(item.get("structured_data", {}))
                 stored_calcs[str(data.get("formula_id") or item["source_id"])] = data
                 stored_calcs[str(item["source_id"])] = data
+        hypotheses = _hypotheses_from_state(state)
+        workflow = state.get("workflow", "delivery_planning")
+        reviewed_by, criteria = load_decision_criteria(workflow)
+        table = build_comparison_table(
+            hypotheses, ledger, criteria, workflow=workflow, weights_reviewed_by=reviewed_by
+        )
         insufficient = state.get("validation_status") == "insufficient_evidence"
         proposed = (
             "needs_more_info"
-            if insufficient
+            if insufficient or state.get("ops_blocked")
             else state.get("proposed_verdict", "recommend_approve")
         )
+        if hypotheses and not state.get("ops_blocked"):
+            proposal, call_meta = await llm.judge_proposal(
+                table=table,
+                hypotheses=hypotheses,
+                ledger=ledger,
+                tenant_id=state["tenant_id"],
+                decision_id=state["decision_id"],
+                requester_id=state.get("requester_id", ""),
+                workflow=workflow,
+                lang=state.get("lang", "ja"),
+                proposed_verdict=proposed,
+            )
+            if insufficient:
+                proposal = type(proposal)(
+                    proposed_verdict="needs_more_info",
+                    leading_option_id=proposal.leading_option_id,
+                    rationale=proposal.rationale,
+                    conditions=proposal.conditions,
+                    risks=proposal.risks,
+                    cited_hypothesis_ids=proposal.cited_hypothesis_ids,
+                    cited_evidence_ids=proposal.cited_evidence_ids,
+                )
+        else:
+            from alba_one.agents.judge.judge import JudgeProposalInput
+
+            proposal = JudgeProposalInput(proposed_verdict=cast("Any", proposed))
+            call_meta = {
+                "task": "decision_judge",
+                "mode": llm.mode,
+                "provider": "deterministic_gate",
+                "cache": {"backend": "bypassed", "hit": False},
+                "usage": None,
+                "cost_usd": None,
+                "error": "skipped_no_hypotheses_or_ops_blocked",
+            }
         rec = run_decision_judge(
             decision_id=state["decision_id"],
             tenant_id=state["tenant_id"],
-            workflow=state.get("workflow", "delivery_planning"),
-            hypotheses=_hypotheses_from_state(state),
+            workflow=workflow,
+            hypotheses=hypotheses,
             ledger=ledger,
             lang=state.get("lang", "ja"),
             proposed_verdict=cast("Any", proposed),
             version=int(state.get("version", 1)),
+            proposal=proposal,
+            comparison_table=table,
         )
+        # Layer 3 (output): citation/grounding/PII/secret check on the
+        # recommendation before a human ever sees it. Blocked output is
+        # withheld and capped to needs_more_info for the human.
+        ctx = _guardrail_ctx(state)
+        sources = {it.evidence_id: it.raw_text for it in ledger.items()}
+        claims = [
+            {
+                "statement": h.statement,
+                "citations": [{"ref_id": c.evidence_id} for c in h.citations],
+            }
+            for h in hypotheses
+        ]
+        output_res = await pipeline.check_output_async(
+            {
+                "text": rec.rationale,
+                "claims": claims,
+                "available_sources_by_ref_id": sources,
+                "require_citations": bool(claims),
+            },
+            ctx,
+        )
+        rec_dict = rec.to_dict()
+        if output_res.action == "block" and hypotheses:
+            rec_dict["verdict"] = "needs_more_info"
+            rec_dict["rationale"] = output_res.refusal_message or rec.rationale
+            rec_dict["output_guardrail_blocked"] = output_res.policy
+        elif output_res.action == "mask" and isinstance(output_res.sanitized_payload, str):
+            rec_dict["rationale"] = output_res.sanitized_payload
+        # Layer 6 (HITL gate): final recommendation always escalates to a
+        # human — the graph interrupt below is the enforcement.
+        hitl_res = pipeline.check_hitl(
+            {
+                "kind": "recommendation_gate",
+                "is_final_recommendation": True,
+                "is_write_action": False,
+                "confidence": 0.0,
+                "risk_level": "medium",
+            },
+            ctx,
+        )
+        usage = call_meta.get("usage") or {}
+        tokens = int(state.get("ops_tokens_used", 0)) + int(usage.get("total_tokens", 0))
+        cost = float(state.get("ops_cost_usd", 0.0)) + float(call_meta.get("cost_usd") or 0.0)
+        ops_res = _ops_check({**state, "ops_tokens_used": tokens, "ops_cost_usd": cost})
         return _with_event(
             state,
             "judge",
             "awaiting_approval",
             state="awaiting_approval",
-            recommendation=rec.to_dict(),
+            recommendation=rec_dict,
             stored_calculators=stored_calcs,
+            llm_mode=llm.mode,
+            llm_calls=[*state.get("llm_calls", []), call_meta],
+            ops_tokens_used=tokens,
+            ops_cost_usd=cost,
+            ops_blocked=bool(state.get("ops_blocked")) or ops_res.action == "block",
+            guardrail_events=[
+                *state.get("guardrail_events", []),
+                *_event_dicts([output_res, hitl_res, ops_res]),
+            ],
         )
 
     def hitl(state: DecisionGraphState) -> dict[str, Any]:
@@ -459,7 +737,12 @@ def build_decision_graph(
         )
 
     def route_after_ask(state: DecisionGraphState) -> str:
+        if state.get("state") == "blocked":
+            return END
         return "clarify" if state.get("clarification_questions") else "rewrite"
+
+    def route_after_clarify(state: DecisionGraphState) -> str:
+        return END if state.get("state") == "blocked" else "rewrite"
 
     def route_after_validate(state: DecisionGraphState) -> str:
         # validate sets retry_pending only while evidence loops remain;
@@ -487,8 +770,8 @@ def build_decision_graph(
     graph.add_node("outcome", outcome)
     graph.add_node("writeback", writeback)
     graph.add_edge(START, "ask")
-    graph.add_conditional_edges("ask", route_after_ask, ["clarify", "rewrite"])
-    graph.add_edge("clarify", "rewrite")
+    graph.add_conditional_edges("ask", route_after_ask, ["clarify", "rewrite", END])
+    graph.add_conditional_edges("clarify", route_after_clarify, ["rewrite", END])
     graph.add_edge("rewrite", "retrieve")
     graph.add_edge("retrieve", "hypothesise")
     graph.add_edge("hypothesise", "validate")
@@ -520,6 +803,13 @@ def record_from_graph_state(state: dict[str, Any]) -> dict[str, Any]:
         "clarification_questions": state.get("clarification_questions", []),
         "clarification_answer": state.get("clarification_answer", ""),
         "validation_status": state.get("validation_status", ""),
+        "validation_report": state.get("validation_report", {}),
+        "llm_mode": state.get("llm_mode", "fake"),
+        "llm_calls": state.get("llm_calls", []),
+        "guardrail_events": state.get("guardrail_events", []),
+        "guardrail_blocked": state.get("guardrail_blocked", {}),
+        "ops_tokens_used": int(state.get("ops_tokens_used", 0)),
+        "ops_cost_usd": float(state.get("ops_cost_usd", 0.0)),
         "graph_events": state.get("events", []),
         "graph_thread_id": state["decision_id"],
         "approval_due_at": state.get("approval_due_at"),
@@ -593,21 +883,36 @@ async def _attach_interrupt(graph: Any, decision_id: str, result: dict[str, Any]
     return result
 
 
-async def run_decision_graph(initial: DecisionGraphState, *, database_url: str) -> dict[str, Any]:
+def _services_from_settings(settings: Any | None) -> dict[str, Any]:
+    if settings is None:
+        return {}
+    return {
+        "llm_service": build_decision_llm_service(settings),
+        "guardrail_pipeline": build_guardrail_pipeline(settings),
+    }
+
+
+async def run_decision_graph(
+    initial: DecisionGraphState, *, database_url: str, settings: Any | None = None
+) -> dict[str, Any]:
     """Start a decision thread; returns state at first interrupt (or END)."""
     async with open_checkpointer(database_url) as saver:
-        graph = build_decision_graph(checkpointer=saver)
+        graph = build_decision_graph(checkpointer=saver, **_services_from_settings(settings))
         result = await graph.ainvoke(initial, config=_config(initial["decision_id"]))
         result = await _attach_interrupt(graph, initial["decision_id"], dict(result))
     return result
 
 
 async def resume_decision_graph(
-    decision_id: str, resume_payload: dict[str, Any], *, database_url: str
+    decision_id: str,
+    resume_payload: dict[str, Any],
+    *,
+    database_url: str,
+    settings: Any | None = None,
 ) -> dict[str, Any]:
     """Resume a paused thread with ``Command(resume=...)`` (restart-safe)."""
     async with open_checkpointer(database_url) as saver:
-        graph = build_decision_graph(checkpointer=saver)
+        graph = build_decision_graph(checkpointer=saver, **_services_from_settings(settings))
         result = await graph.ainvoke(Command(resume=resume_payload), config=_config(decision_id))
         result = await _attach_interrupt(graph, decision_id, dict(result))
     return result

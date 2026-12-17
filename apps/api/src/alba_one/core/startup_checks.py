@@ -11,6 +11,7 @@ Executed before the application accepts traffic.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -228,6 +229,56 @@ def evaluate_startup_environment(
                 "OUTBOUND_QUERY_POLICY=generalize is forbidden in staging/production without "
                 "ALLOW_OUTBOUND_GENERALIZE_IN_PROD=true (use 'block')."
             )
+
+    # 10. Step 5: LLM / Bedrock fake-vs-live mode (fail closed)
+    llm_mode = (env.get("LLM_MODE") or "fake").strip().lower()
+    bedrock_mode = (env.get("BEDROCK_MODE") or "fake").strip().lower()
+    for var, mode in (("LLM_MODE", llm_mode), ("BEDROCK_MODE", bedrock_mode)):
+        if mode not in ("fake", "live"):
+            violations.append(f"{var}='{mode}' is invalid; must be 'fake' or 'live'.")
+    if effective_env in PROD_LIKE_ENVS:
+        if llm_mode != "live":
+            violations.append(
+                "LLM_MODE=fake is forbidden in staging/production; "
+                "set LLM_MODE=live with real gateway credentials."
+            )
+        if bedrock_mode != "live":
+            violations.append(
+                "BEDROCK_MODE=fake is forbidden in staging/production; "
+                "set BEDROCK_MODE=live with a real Bedrock guardrail."
+            )
+    if llm_mode == "live":
+        provider = (env.get("GATEWAY_PROVIDER") or "portkey").strip().lower()
+        if provider not in ("portkey", "bifrost", "tensorzero", "mesh", "openai", "openrouter"):
+            violations.append(
+                f"GATEWAY_PROVIDER='{provider}' is unsupported for LLM_MODE=live "
+                "(portkey|bifrost|tensorzero|mesh|openai|openrouter)."
+            )
+        base_url = (env.get("GATEWAY_BASE_URL") or "").strip()
+        if not base_url or (
+            not base_url.lower().startswith("https://") and "localhost" not in base_url
+        ):
+            violations.append("GATEWAY_BASE_URL must be set and use https:// for LLM_MODE=live.")
+        for sec_var in ("GATEWAY_API_KEY", "OPENAI_API_KEY"):
+            if (env.get(sec_var) or "").strip() in KNOWN_PLACEHOLDER_SECRETS:
+                violations.append(
+                    f"{sec_var} is unset or a placeholder; LLM_MODE=live requires real credentials."
+                )
+        # Ops budget enforcement needs prices for the models that will run.
+        try:
+            prices = json.loads(env.get("MODEL_PRICES_JSON") or "{}")
+        except (ValueError, TypeError):
+            prices = {}
+            violations.append("MODEL_PRICES_JSON is not valid JSON; required for LLM_MODE=live.")
+        for model_var in ("MAIN_MODEL", "JUDGE_MODEL"):
+            model = (env.get(model_var) or "").strip()
+            if not model:
+                violations.append(f"{model_var} must be set for LLM_MODE=live.")
+            elif isinstance(prices, dict) and prices and model not in prices:
+                violations.append(
+                    f"{model_var}='{model}' has no MODEL_PRICES_JSON entry; "
+                    "ops cost budget cannot be enforced."
+                )
 
     # Non-fatal warnings surfaced on /health/deep for admins
     if unreviewed_goldens_count > 0:

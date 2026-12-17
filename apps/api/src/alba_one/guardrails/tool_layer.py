@@ -212,8 +212,16 @@ def check_sql_guard(sql: str, ctx: GuardrailContext, *, max_rows: int = 500) -> 
             details={"sql": cleaned, "allowed_views": sorted(ALLOWED_EXTRACTION_VIEWS)},
         )
     enforced_sql = cleaned.rstrip(";")
-    if "LIMIT" not in enforced_sql.upper():
+    limit_match = re.search(r"\bLIMIT\s+(\d+)", enforced_sql, re.IGNORECASE)
+    if limit_match is None:
         enforced_sql = f"{enforced_sql} LIMIT {max_rows}"
+    elif int(limit_match.group(1)) > max_rows:
+        # Cap an over-large LIMIT instead of trusting the caller (Step 5).
+        enforced_sql = (
+            enforced_sql[: limit_match.start(1)]
+            + str(max_rows)
+            + enforced_sql[limit_match.end(1) :]
+        )
     return build_guardrail_result(
         layer="tool",
         raw_action="pass",
@@ -318,6 +326,10 @@ def check(
         sql_res = check_sql_guard(str(args["sql"]), ctx)
         if sql_res.details.get("detected_action") == "block":
             return sql_res
+        # Apply the enforced SQL (LIMIT added/capped) — previously the
+        # rewrite was computed and discarded (Step 1 audit bug).
+        if isinstance(sql_res.sanitized_payload, str):
+            args["sql"] = sql_res.sanitized_payload
 
     if tool_class == "external":
         for url_key in ("target_url", "url"):

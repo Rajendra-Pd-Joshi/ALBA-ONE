@@ -23,11 +23,13 @@ from alba_one.db.models import (
     ApprovalORM,
     DecisionCheckpointORM,
     DecisionORM,
+    GuardrailEventORM,
     HypothesisORM,
     IdempotencyORM,
     KBChunkORM,
     KBDocumentORM,
     LessonORM,
+    LLMCallORM,
     MemoryItemORM,
     OutboxORM,
     OutcomeORM,
@@ -551,3 +553,117 @@ async def persist_kb_snapshot(
             )
         )
     await session.flush()
+
+
+async def save_guardrail_events(
+    session: AsyncSession,
+    *,
+    tenant_id: str,
+    decision_id: str | None,
+    events: list[dict[str, Any]],
+    lang: str = "ja",
+) -> int:
+    """Persist guardrail events idempotently by event_id (Step 5)."""
+    inserted = 0
+    for ev in events:
+        event_id = str(ev.get("event_id") or "")
+        if not event_id or await session.get(GuardrailEventORM, event_id) is not None:
+            continue
+        session.add(
+            GuardrailEventORM(
+                id=event_id,
+                tenant_id=tenant_id,
+                decision_id=decision_id,
+                layer=str(ev.get("layer", ""))[:32],
+                action=str(ev.get("action", ""))[:32],
+                policy=str(ev.get("policy", ""))[:128],
+                details_json=dict(ev.get("details", {}) or {}),
+                lang=str(ev.get("lang", lang))[:8],
+                is_synthetic=tenant_id == "tenant_alba_demo",
+            )
+        )
+        inserted += 1
+    await session.flush()
+    return inserted
+
+
+async def list_guardrail_events(
+    session: AsyncSession,
+    *,
+    tenant_id: str,
+    decision_id: str | None = None,
+    layer: str | None = None,
+    limit: int = 100,
+) -> list[dict[str, Any]]:
+    """Tenant-scoped guardrail event list (newest first)."""
+    stmt = select_for_tenant(GuardrailEventORM, tenant_id)
+    if decision_id:
+        stmt = stmt.where(GuardrailEventORM.decision_id == decision_id)
+    if layer:
+        stmt = stmt.where(GuardrailEventORM.layer == layer)
+    stmt = stmt.order_by(GuardrailEventORM.created_at.desc()).limit(max(1, min(limit, 500)))
+    rows = cast(list[GuardrailEventORM], (await session.execute(stmt)).scalars().all())
+    return [
+        {
+            "event_id": r.id,
+            "tenant_id": r.tenant_id,
+            "decision_id": r.decision_id,
+            "layer": r.layer,
+            "action": r.action,
+            "policy": r.policy,
+            "details": r.details_json,
+            "lang": r.lang,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in rows
+    ]
+
+
+async def save_llm_calls(
+    session: AsyncSession,
+    *,
+    tenant_id: str,
+    decision_id: str | None,
+    calls: list[dict[str, Any]],
+    lang: str = "ja",
+) -> int:
+    """Persist LLM call metadata idempotently by call_id (Step 5)."""
+    inserted = 0
+    for call in calls:
+        call_id = str(call.get("call_id") or "")
+        if not call_id or await session.get(LLMCallORM, call_id) is not None:
+            continue
+        usage = call.get("usage") or {}
+        session.add(
+            LLMCallORM(
+                id=call_id,
+                tenant_id=tenant_id,
+                decision_id=decision_id,
+                model=str(call.get("model_configured") or call.get("provider") or "deterministic")[
+                    :128
+                ],
+                task=str(call.get("task", ""))[:64],
+                prompt_version=str(call.get("prompt_version", "v1.0"))[:64],
+                prompt_tokens=int(usage.get("input_tokens", 0)),
+                completion_tokens=int(usage.get("output_tokens", 0)),
+                total_tokens=int(usage.get("total_tokens", 0)),
+                cost_usd=float(call.get("cost_usd") or 0.0),
+                latency_ms=float(call.get("latency_ms") or 0.0),
+                cache_hit=bool((call.get("cache") or {}).get("hit", False)),
+                error=call.get("error"),
+                lang=lang[:8],
+                is_synthetic=tenant_id == "tenant_alba_demo",
+            )
+        )
+        inserted += 1
+    await session.flush()
+    return inserted
+
+
+async def tenant_daily_llm_cost_usd(session: AsyncSession, *, tenant_id: str) -> float:
+    """Today's (UTC) persisted LLM cost for the tenant — Layer 7 budget."""
+    start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    stmt = select(func.coalesce(func.sum(LLMCallORM.cost_usd), 0.0)).where(
+        LLMCallORM.tenant_id == tenant_id, LLMCallORM.created_at >= start
+    )
+    return float((await session.execute(stmt)).scalar_one() or 0.0)

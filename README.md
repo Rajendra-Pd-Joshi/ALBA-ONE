@@ -4,7 +4,7 @@
 
 > **Problem:** Company decisions live in scattered data — databases, documents, past decisions, and people's heads. A chatbot that answers from one source hallucinates, a search box that only matches keywords misses Japanese documents, and a system with no human approval lets an AI act on its own.
 >
-> **Status (2026-12-17):** the LangGraph decision graph (clarify/HITL/outcome/write-back interrupts, durable checkpoint resume, SSE progress events) runs in the API path and is restart-proven on SQLite local mode; Postgres checkpointer, LLM wiring, real MCP data and deployment are later steps — not yet production/deployed.
+> **Status (2026-12-17, Step 5):** the LangGraph decision graph (clarify/HITL/outcome/write-back interrupts, durable checkpoint resume, SSE) runs in the API path with the LLM gateway wired into hypothesis generation and the judge, and all 7 guardrail layers enforced (prompt, input, output, retriever ACL/PII, tool, HITL, ops budget). Local proof uses the labelled deterministic fake LLM (`LLM_MODE=fake`, forbidden in staging/production) and FakeBedrock (`BEDROCK_MODE=fake`); live gateway/Bedrock calls are unverified pending provider keys and spend approval. Postgres checkpointer, real MCP data and deployment are later steps — not yet production/deployed.
 >
 > **Solution:** A Decision OS: one workflow that searches all company knowledge (hybrid search + reranking), checks every claim against its source, and puts a human approval step before any decision is acted on — with 7 layers of safety checks around it.
 

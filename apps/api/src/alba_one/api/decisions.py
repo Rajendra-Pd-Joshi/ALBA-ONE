@@ -65,6 +65,41 @@ def _merge_graph_events(record: dict[str, Any], graph_result: dict[str, Any]) ->
     record["graph_events"] = graph_result.get("events", record.get("graph_events", []))
     record["phase"] = graph_result.get("phase", record.get("phase", ""))
     record["graph_thread_id"] = record["decision_id"]
+    for key in (
+        "llm_mode",
+        "llm_calls",
+        "guardrail_events",
+        "guardrail_blocked",
+        "ops_tokens_used",
+        "ops_cost_usd",
+    ):
+        if key in graph_result:
+            record[key] = graph_result[key]
+
+
+async def _persist_graph_audit(
+    session: AsyncSession,
+    *,
+    tenant_id: str,
+    decision_id: str,
+    source: dict[str, Any],
+    lang: str,
+) -> None:
+    """Persist Step 5 guardrail events + LLM call metadata (idempotent)."""
+    await repo.save_guardrail_events(
+        session,
+        tenant_id=tenant_id,
+        decision_id=decision_id,
+        events=list(source.get("guardrail_events", []) or []),
+        lang=lang,
+    )
+    await repo.save_llm_calls(
+        session,
+        tenant_id=tenant_id,
+        decision_id=decision_id,
+        calls=list(source.get("llm_calls", []) or []),
+        lang=lang,
+    )
 
 
 async def _hydrate_outcomes(
@@ -96,20 +131,46 @@ async def create_decision_endpoint(
     Checkpoint thread_id == decision_id, so resume survives restart.
     """
     decision_id = f"dec_{uuid.uuid4().hex[:10]}"
+    settings = get_settings()
+    daily_cost = await repo.tenant_daily_llm_cost_usd(session, tenant_id=tenant.tenant_id)
     result = await run_decision_graph(
         {
             "decision_id": decision_id,
             "tenant_id": tenant.tenant_id,
             "requester_id": user.user_id,
+            "requester_role": user.role.value,
             "question": payload.query,
             "workflow": payload.workflow_domain,
             "lang": (payload.language or user.language).value,
+            "tenant_daily_cost_usd": daily_cost,
         },
         database_url=_database_url(),
+        settings=settings,
     )
     record = record_from_graph_state(result)
     await repo.save_decision_record(session, record, requester_role=user.role.value)
+    await _persist_graph_audit(
+        session,
+        tenant_id=tenant.tenant_id,
+        decision_id=decision_id,
+        source=record,
+        lang=user.language.value,
+    )
     await session.commit()
+    if record.get("state") == "blocked":
+        blocked = record.get("guardrail_blocked", {})
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "message_ja": blocked.get("refusal_message")
+                or "入力がガードレールにより拒否されました。",
+                "message_en": blocked.get("refusal_message")
+                or "Input blocked by guardrail policy.",
+                "decision_id": decision_id,
+                "layer": blocked.get("layer"),
+                "policy": blocked.get("policy"),
+            },
+        )
     return record
 
 
@@ -166,11 +227,21 @@ async def clarify_decision_endpoint(
             },
         )
     result = await resume_decision_graph(
-        decision_id, {"answer": payload.answer}, database_url=_database_url()
+        decision_id,
+        {"answer": payload.answer},
+        database_url=_database_url(),
+        settings=get_settings(),
     )
     updated = record_from_graph_state(result)
     updated["created_at"] = record.get("created_at") or updated.get("created_at")
     await repo.save_decision_record(session, updated, requester_role=user.role.value)
+    await _persist_graph_audit(
+        session,
+        tenant_id=tenant.tenant_id,
+        decision_id=decision_id,
+        source=updated,
+        lang=user.language.value,
+    )
     await session.commit()
     return updated
 
@@ -272,6 +343,57 @@ async def decide_approval_endpoint(
     if record is None:
         raise _not_found("Decision", decision_id)
 
+    # Layer 6 (HITL) enforced on the submitted human decision itself:
+    # approver role + mandatory reason, event persisted either way.
+    from alba_one.guardrails.pipeline import build_guardrail_pipeline
+    from alba_one.guardrails.types import GuardrailContext
+
+    hitl_res = build_guardrail_pipeline(get_settings()).check_hitl(
+        {
+            "kind": "submit_approval",
+            "approver_role": user.role.value,
+            "action": payload_dict.get("action"),
+            "reason": payload_dict.get("rationale", ""),
+        },
+        GuardrailContext(
+            tenant_id=tenant.tenant_id,
+            user_id=user.user_id,
+            role=user.role.value,
+            lang=user.language.value,
+            decision_id=decision_id,
+        ),
+    )
+    if hitl_res.event is not None:
+        record.setdefault("guardrail_events", []).append(
+            {
+                "event_id": hitl_res.event.event_id,
+                "tenant_id": tenant.tenant_id,
+                "decision_id": decision_id,
+                "layer": hitl_res.event.layer,
+                "action": hitl_res.event.action,
+                "policy": hitl_res.event.policy,
+                "details": hitl_res.event.details,
+                "lang": hitl_res.event.lang,
+                "created_at": hitl_res.event.created_at,
+            }
+        )
+        await _persist_graph_audit(
+            session,
+            tenant_id=tenant.tenant_id,
+            decision_id=decision_id,
+            source=record,
+            lang=user.language.value,
+        )
+    if hitl_res.action == "block":
+        await session.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "message_ja": "承認ガードレールにより拒否されました（承認者ロールと理由が必須です）。",
+                "message_en": f"Blocked by HITL guardrail policy ({hitl_res.policy}).",
+            },
+        )
+
     svc = DecisionOSWorkflowService()
     svc.hitl.decisions[decision_id] = record
     svc.decisions = svc.hitl.decisions
@@ -310,6 +432,7 @@ async def decide_approval_endpoint(
                 "tracked_conditions": record.get("tracked_conditions", []),
             },
             database_url=_database_url(),
+            settings=get_settings(),
         )
         if payload_dict["action"] == "request_more_evidence":
             # Graph looped retrieve->judge and paused at a fresh HITL
@@ -324,6 +447,13 @@ async def decide_approval_endpoint(
         response["graph_phase"] = record.get("phase", "")
 
     await repo.save_decision_record(session, record, requester_role=user.role.value)
+    await _persist_graph_audit(
+        session,
+        tenant_id=tenant.tenant_id,
+        decision_id=decision_id,
+        source=record,
+        lang=user.language.value,
+    )
     event = svc.hitl.approval_events[-1].to_dict()
     outbox = svc.hitl.outbox[-1].to_dict()
     await repo.save_approval_and_outbox(
@@ -379,9 +509,17 @@ async def submit_outcome_endpoint(
             decision_id,
             {"outcome_id": outcome["outcome_id"], "state": "outcome_reviewed"},
             database_url=_database_url(),
+            settings=get_settings(),
         )
         _merge_graph_events(record, graph_result)
     await repo.save_decision_record(session, record, requester_role=user.role.value)
+    await _persist_graph_audit(
+        session,
+        tenant_id=tenant.tenant_id,
+        decision_id=decision_id,
+        source=record,
+        lang=user.language.value,
+    )
     await repo.save_outcome_and_lesson(
         session, outcome=outcome, reviewer_role=user.role.value, lang=user.language.value
     )
@@ -479,8 +617,16 @@ async def approve_outcome_writeback_endpoint(
             str(outcome["decision_id"]),
             {"status": result["status"], "outcome_id": outcome_id},
             database_url=_database_url(),
+            settings=get_settings(),
         )
         _merge_graph_events(decision_record, graph_result)
         await repo.save_decision_record(session, decision_record, requester_role=user.role.value)
+        await _persist_graph_audit(
+            session,
+            tenant_id=tenant.tenant_id,
+            decision_id=str(outcome["decision_id"]),
+            source=decision_record,
+            lang=user.language.value,
+        )
     await session.commit()
     return result

@@ -71,6 +71,7 @@ class EvidenceLedger:
         self.round1_calls: int = 0
         self.round2_calls: int = 0
         self.accumulated_cost_usd: float = 0.0
+        self.guardrail_events: list[dict[str, Any]] = []
 
     def _next_id(self) -> str:
         idx = len(self._items) + 1
@@ -152,6 +153,9 @@ class EvidenceLedger:
     ) -> EvidenceLedgerItem:
         server = str(envelope["mcp_server"])
         tool = str(envelope["tool_name"])
+        for ev in envelope.get("guardrail_events", []) or []:
+            if isinstance(ev, dict):
+                self.guardrail_events.append(ev)
         is_ext = bool(envelope.get("external", False))
         is_calc = tool.startswith("calculate_")
         src_type: LedgerSourceType = (

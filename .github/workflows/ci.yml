@@ -70,6 +70,8 @@ jobs:
           AWS_REGION: ap-northeast-1
           BEDROCK_GUARDRAIL_ID: gr-test123456
           BEDROCK_GUARDRAIL_VERSION: "1"
+          LLM_MODE: fake
+          BEDROCK_MODE: fake
           LANGSMITH_API_KEY: test-langsmith-key
           MEM0_API_KEY: test-mem0-key
         run: uv run pytest apps/api/tests/unit apps/api/tests/mcp -v

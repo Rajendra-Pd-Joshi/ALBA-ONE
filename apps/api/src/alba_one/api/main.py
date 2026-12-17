@@ -30,8 +30,16 @@ from alba_one.core.startup_checks import enforce_startup_checks
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Run fail-closed startup security checks and health probes before serving traffic."""
-    startup_report = enforce_startup_checks(dict(os.environ))
     settings = get_settings()
+    # Merge settings-derived values so .env-only LLM_MODE/BEDROCK_MODE
+    # cannot bypass the fake-in-production startup refusal (Step 5).
+    startup_env = dict(os.environ)
+    startup_env.setdefault("APP_ENV", settings.app_env)
+    startup_env["LLM_MODE"] = settings.llm_mode
+    startup_env["BEDROCK_MODE"] = settings.bedrock_mode
+    startup_env.setdefault("GATEWAY_PROVIDER", settings.gateway_provider)
+    startup_env.setdefault("GATEWAY_BASE_URL", settings.gateway_base_url)
+    startup_report = enforce_startup_checks(startup_env)
     logger = configure_logging(settings.log_level)
 
     for w in startup_report.warnings:
