@@ -214,9 +214,9 @@ All Dockerfiles pin base images by `@sha256:` digest. Monthly or on a
 CVE advisory:
 
 ```bash
-docker buildx imagetools inspect ghcr.io/astral-sh/uv:0.4.20-python3.12-bookworm-slim
-docker buildx imagetools inspect python:3.12.7-slim-bookworm
-docker buildx imagetools inspect node:22.11.0-bookworm-slim
+docker buildx imagetools inspect ghcr.io/astral-sh/uv:0.13.17-python3.12-trixie-slim
+docker buildx imagetools inspect python:3.12.16-slim-trixie
+docker buildx imagetools inspect node:22.24.0-trixie-slim
 ```
 
 Copy the multi-arch manifest `Digest:` into the `ARG` headers of

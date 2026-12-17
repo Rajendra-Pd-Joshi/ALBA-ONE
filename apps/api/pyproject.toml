@@ -9,22 +9,22 @@ dependencies = [
     "pydantic>=2.9.0,<3.0.0",
     "pydantic-settings>=2.5.0,<3.0.0",
     "sqlalchemy[asyncio]>=2.0.35,<3.0.0",
-    "aiosqlite>=0.20.0,<0.22.0",  # <0.22: langgraph-checkpoint-sqlite 2.x uses Connection.is_alive
+    "aiosqlite>=0.20.0,<1.0.0",
     "alembic>=1.13.3,<2.0.0",
     "psycopg[binary,pool]>=3.2.2,<4.0.0",
     "redis>=5.1.0,<6.0.0",
     "httpx>=0.27.2,<1.0.0",
     "pyyaml>=6.0.2,<7.0.0",
-    "cryptography>=43.0.1,<45.0.0",
+    "cryptography>=50.0.0,<52.0.0",
     "PyJWT[crypto]>=2.9.0,<3.0.0",
-    "langchain>=0.3.3,<0.4.0",
-    "langchain-core>=0.3.10,<0.4.0",
-    "langchain-openai>=0.2.2,<0.3.0",
-    "langchain-mcp-adapters>=0.1.0,<0.2.0",
-    "langgraph>=0.2.35,<0.3.0",
-    "langgraph-checkpoint-postgres>=2.0.2,<3.0.0",
-    "langgraph-checkpoint-sqlite>=2.0.0,<3.0.0",
-    "langsmith>=0.1.135,<0.2.0",
+    "langchain>=1.7.0,<2.0.0",
+    "langchain-core>=1.9.4,<2.0.0",
+    "langchain-openai>=1.8.0,<2.0.0",
+    "langchain-mcp-adapters>=0.3.2,<0.4.0",
+    "langgraph>=1.3.2,<1.4.0",
+    "langgraph-checkpoint-postgres>=3.3.0,<4.0.0",
+    "langgraph-checkpoint-sqlite>=3.2.0,<4.0.0",
+    "langsmith>=0.16.12,<1.0.0",
     "mcp>=1.1.0,<2.0.0",
     "cohere>=5.11.0,<6.0.0",
     "boto3>=1.35.0,<2.0.0",
@@ -36,14 +36,14 @@ mcp-knowledge-base = ["pinecone>=5.3.1,<6.0.0", "sudachipy>=0.6.8,<0.7.0", "suda
 mcp-sql-readonly = ["psycopg[binary]>=3.2.2,<4.0.0"]
 mcp-departments = []
 mcp-approvals = ["psycopg[binary]>=3.2.2,<4.0.0"]
-mcp-experiment-tracking = ["mlflow-skinny>=2.16.0,<3.0.0"]
+mcp-experiment-tracking = ["mlflow-skinny>=3.18.0,<4.0.0"]
 mcp-benchmark-registry = []
 mcp-decision-history = ["psycopg[binary]>=3.2.2,<4.0.0"]
-mcp-memory = ["mem0ai>=0.1.29,<0.2.0"]
+mcp-memory = ["mem0ai>=2.2.0,<3.0.0"]
 mcp-delivery-planning = []
 mcp-staffing = []
 mcp-vessel-allocation = []
-mcp-document-extraction = ["pypdf>=5.0.0,<7.0.0", "openpyxl>=3.1.5,<4.0.0", "python-docx>=1.1.2,<2.0.0", "pillow>=11.0.0,<12.0.0"]
+mcp-document-extraction = ["pypdf>=7.0.0,<8.0.0", "openpyxl>=3.1.5,<4.0.0", "python-docx>=1.1.2,<2.0.0", "pillow>=13.0.0,<14.0.0"]
 mcp-deployment-status = []
 mcp-web-search = ["beautifulsoup4>=4.12.0,<5.0.0"]
 mcp-news-search = []

@@ -353,7 +353,7 @@ class MCPTransportExecutor:
                     role=self.role,
                     servers=[server],
                 )
-                client = MultiServerMCPClient(config)
+                client = MultiServerMCPClient(cast(Any, config))
                 tools = await client.get_tools(server_name=server)
                 self._tools_cache[server] = {t.name: t for t in tools}
             tool_obj = self._tools_cache[server].get(tool)
@@ -477,7 +477,7 @@ class MCPTransportExecutor:
                     role=self.role,
                     servers=[server],
                 )
-                client = MultiServerMCPClient(config)
+                client = MultiServerMCPClient(cast(Any, config))
                 tools = await client.get_tools(server_name=server)
                 self._tools_cache[server] = {t.name: t for t in tools}
             return sorted(self._tools_cache[server])
