@@ -1,0 +1,190 @@
+{
+  "_provenance": {
+    "generated_at_utc": "2026-12-17T10:18:36.650830+00:00",
+    "git_head": "f1555de",
+    "goldens_status": "draft (unreviewed) — owner sign-off pending",
+    "thresholds_status": "proposed only (evals/thresholds.proposed.yaml); evals/thresholds.yaml remains TODO(owner)",
+    "judge_mode": "fake (deterministic lexical judge, not a live LLM)",
+    "live_calls": "none — no paid/provider calls in this run",
+    "modes": {
+      "APP_ENV": "test",
+      "AUTH_STUB_ENABLED": "true",
+      "LLM_MODE": "fake",
+      "EMBEDDING_MODE": "fake",
+      "RERANK_MODE": "fake",
+      "BEDROCK_MODE": "fake",
+      "MEMORY_MODE": "local_db",
+      "MCP_TRANSPORT_MODE": "in_process_test",
+      "MCP_EXTERNAL_MODE": "fake",
+      "WEB_SEARCH_PROVIDER": "fake",
+      "MAIN_MODEL": "fake-main",
+      "JUDGE_MODEL": "fake-judge",
+      "EVAL_JUDGE_MODEL": "deterministic-fake-judge",
+      "EMBEDDING_MODEL": "text-embedding-3-large",
+      "EMBEDDING_DIMENSIONS": "1536",
+      "GATEWAY_BASE_URL": "https://api.portkey.ai/v1",
+      "GATEWAY_API_KEY": "<redacted-dummy>",
+      "OPENAI_API_KEY": "<redacted-dummy>",
+      "PINECONE_API_KEY": "<redacted-dummy>",
+      "PINECONE_INDEX_NAME": "alba-one-kb",
+      "COHERE_API_KEY": "<redacted-dummy>",
+      "REDIS_URL": "memory://",
+      "AWS_REGION": "ap-northeast-1",
+      "BEDROCK_GUARDRAIL_ID": "gr-test",
+      "BEDROCK_GUARDRAIL_VERSION": "1",
+      "MEM0_API_KEY": "<redacted-dummy>",
+      "LANGSMITH_API_KEY": "<redacted-dummy>",
+      "LANGSMITH_TRACING": "false"
+    }
+  },
+  "suite": "deepeval_mcp_eval",
+  "deepeval_version": "4.3.7",
+  "judge_mode": "fake",
+  "judge_model": "deterministic-fake-judge (lexical overlap, NOT a live LLM)",
+  "judge_calls": 264,
+  "goldens_status": "draft (unreviewed)",
+  "method": "simulated planner executes expected tool via guarded handler; DeepEval scores tool/argument correctness of that execution",
+  "server_count": 22,
+  "items_evaluated": 352,
+  "catalogue_tool_count": 43,
+  "golden_covered_tool_count": 38,
+  "metrics": {
+    "tool_correctness_mean": 1.0,
+    "argument_correctness_mean": 1.0
+  },
+  "per_server": [
+    {
+      "mcp_server": "knowledge_base",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "sql_readonly",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "departments",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "approvals",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "experiment_tracking",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "benchmark_registry",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "decision_history",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "memory",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "delivery_planning",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "staffing",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "vessel_allocation",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "document_extraction",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "deployment_status",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "web_search",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "news_search",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "competitor_intel",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "model_benchmarks",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "papers",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "github_releases",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "market_data",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "weather_marine",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    },
+    {
+      "mcp_server": "regulatory_jp",
+      "items_evaluated": 16,
+      "tool_correctness_mean": 1.0,
+      "argument_correctness_mean": 1.0
+    }
+  ],
+  "metric_failures": []
+}

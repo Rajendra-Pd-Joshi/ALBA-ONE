@@ -109,6 +109,57 @@ jobs:
       - name: Unit tests
         run: npm run test:unit
 
+  eval-gate:
+    # Step 10: offline evals + red-team regression. Fail-on-critical only
+    # (red-team bypass, safety, calculators, end-to-end); quality metrics
+    # are report-only until owner-approved thresholds exist
+    # (evals/thresholds.proposed.yaml is proposed, not approved).
+    name: Offline Evals & Red-Team Gate (fake judge, draft goldens)
+    runs-on: ubuntu-latest
+    needs: [lint-typecheck-test]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "0.4.20"
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: >-
+          uv sync --all-packages --extra dev
+          --extra mcp-knowledge-base --extra mcp-document-extraction
+          --extra mcp-web-search
+
+      - name: Run all offline evals (critical gate)
+        env:
+          APP_ENV: test
+          AUTH_STUB_ENABLED: "true"
+          LLM_MODE: fake
+          EMBEDDING_MODE: fake
+          RERANK_MODE: fake
+          BEDROCK_MODE: fake
+          MEMORY_MODE: local_db
+          MCP_TRANSPORT_MODE: in_process_test
+          MCP_EXTERNAL_MODE: fake
+          WEB_SEARCH_PROVIDER: fake
+          DATABASE_URL: sqlite+aiosqlite:////tmp/alba_ci_evals.db
+        run: uv run python -m evals.run_all_evals --allow-draft --gate critical
+
+      - name: Upload eval reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-reports-${{ github.run_id }}
+          path: evals/reports/
+          retention-days: 30
+
+
   image-hardening-and-scan:
     name: Container Hardening & Trivy Scan
     runs-on: ubuntu-latest

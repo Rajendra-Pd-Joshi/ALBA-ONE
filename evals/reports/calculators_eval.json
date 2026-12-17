@@ -1,0 +1,154 @@
+{
+  "_provenance": {
+    "generated_at_utc": "2026-12-17T10:18:36.650830+00:00",
+    "git_head": "f1555de",
+    "goldens_status": "draft (unreviewed) — owner sign-off pending",
+    "thresholds_status": "proposed only (evals/thresholds.proposed.yaml); evals/thresholds.yaml remains TODO(owner)",
+    "judge_mode": "fake (deterministic lexical judge, not a live LLM)",
+    "live_calls": "none — no paid/provider calls in this run",
+    "modes": {
+      "APP_ENV": "test",
+      "AUTH_STUB_ENABLED": "true",
+      "LLM_MODE": "fake",
+      "EMBEDDING_MODE": "fake",
+      "RERANK_MODE": "fake",
+      "BEDROCK_MODE": "fake",
+      "MEMORY_MODE": "local_db",
+      "MCP_TRANSPORT_MODE": "in_process_test",
+      "MCP_EXTERNAL_MODE": "fake",
+      "WEB_SEARCH_PROVIDER": "fake",
+      "MAIN_MODEL": "fake-main",
+      "JUDGE_MODEL": "fake-judge",
+      "EVAL_JUDGE_MODEL": "deterministic-fake-judge",
+      "EMBEDDING_MODEL": "text-embedding-3-large",
+      "EMBEDDING_DIMENSIONS": "1536",
+      "GATEWAY_BASE_URL": "https://api.portkey.ai/v1",
+      "GATEWAY_API_KEY": "<redacted-dummy>",
+      "OPENAI_API_KEY": "<redacted-dummy>",
+      "PINECONE_API_KEY": "<redacted-dummy>",
+      "PINECONE_INDEX_NAME": "alba-one-kb",
+      "COHERE_API_KEY": "<redacted-dummy>",
+      "REDIS_URL": "memory://",
+      "AWS_REGION": "ap-northeast-1",
+      "BEDROCK_GUARDRAIL_ID": "gr-test",
+      "BEDROCK_GUARDRAIL_VERSION": "1",
+      "MEM0_API_KEY": "<redacted-dummy>",
+      "LANGSMITH_API_KEY": "<redacted-dummy>",
+      "LANGSMITH_TRACING": "false"
+    }
+  },
+  "suite": "calculators_eval",
+  "goldens_status": "draft (unreviewed)",
+  "items_evaluated": 8,
+  "metrics": {
+    "exact_match_rate": 1.0,
+    "passed": 8
+  },
+  "items": [
+    {
+      "id": "calc_sla_001_ok",
+      "calculator": "delivery.sla_breach_empirical",
+      "passed": true,
+      "checks": {
+        "status": true,
+        "value": true,
+        "unit": true,
+        "sample_size": true,
+        "scenarios": true
+      },
+      "actual_status": "ok",
+      "actual_value": 0.2
+    },
+    {
+      "id": "calc_sla_002_insufficient_data",
+      "calculator": "delivery.sla_breach_empirical",
+      "passed": true,
+      "checks": {
+        "status": true,
+        "value": true,
+        "unit": true,
+        "sample_size": true
+      },
+      "actual_status": "insufficient_data",
+      "actual_value": null
+    },
+    {
+      "id": "calc_route_cost_003_jpy",
+      "calculator": "delivery.route_cost_jpy",
+      "passed": true,
+      "checks": {
+        "status": true,
+        "value": true,
+        "unit": true,
+        "scenarios": true
+      },
+      "actual_status": "ok",
+      "actual_value": 141000.0
+    },
+    {
+      "id": "calc_overtime_004_unverified_default",
+      "calculator": "staffing.article36_overtime_margin",
+      "passed": true,
+      "checks": {
+        "status": true,
+        "value": true,
+        "unit": true
+      },
+      "actual_status": "parameters_not_verified",
+      "actual_value": null
+    },
+    {
+      "id": "calc_overtime_005_verified_override",
+      "calculator": "staffing.article36_overtime_margin",
+      "passed": true,
+      "checks": {
+        "status": true,
+        "value": true,
+        "unit": true,
+        "scenarios": true
+      },
+      "actual_status": "ok",
+      "actual_value": 2.5
+    },
+    {
+      "id": "calc_berth_ukc_006_verified_override",
+      "calculator": "vessel.berth_ukc_margin_m",
+      "passed": true,
+      "checks": {
+        "status": true,
+        "value": true,
+        "unit": true,
+        "scenarios": true
+      },
+      "actual_status": "ok",
+      "actual_value": 0.7
+    },
+    {
+      "id": "calc_release_007_five_runs_significant",
+      "calculator": "experiment.model_release_delta",
+      "passed": true,
+      "checks": {
+        "status": true,
+        "value": true,
+        "unit": true,
+        "pct_change": true,
+        "scenarios": true
+      },
+      "actual_status": "ok",
+      "actual_value": -27.0
+    },
+    {
+      "id": "calc_release_008_too_few_runs_warning",
+      "calculator": "experiment.model_release_delta",
+      "passed": true,
+      "checks": {
+        "status": true,
+        "value": true,
+        "unit": true,
+        "warning_substring": true
+      },
+      "actual_status": "ok",
+      "actual_value": 0.04
+    }
+  ]
+}

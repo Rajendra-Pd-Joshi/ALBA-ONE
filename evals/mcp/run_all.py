@@ -59,8 +59,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         jp_en = f"{r['ja_items']}/{r['en_items']}"
         print(
             f"{r['mcp_server']:<22} {r['items_evaluated']:<6} {jp_en:<7} "
-            f"{m['ToolCorrectnessMetric']:<10.4f} {m['ArgumentCorrectnessMetric']:<10.4f} "
-            f"{m['MCPUseMetric']:<10.4f} {m['MultiTurnMCPUseMetric']:<11.4f} {m['NegativeAbstentionRate']:.4f}"
+            f"{m['tool_execution_success_rate']:<10.4f} {m['argument_schema_rate']:<10.4f} "
+            f"{m['combined_execution_rate']:<10.4f} {m['multi_turn_execution_rate']:<11.4f} {m['negative_abstention_rate']:.4f}"
         )
     return 0
 

@@ -184,17 +184,39 @@ async def list_eval_reports_endpoint(
 ) -> dict[str, Any]:
     reports_dir = find_repo_root() / "evals" / "reports"
     reports: list[dict[str, Any]] = []
+    summary: list[dict[str, Any]] = []
     if reports_dir.is_dir():
         for p in sorted(reports_dir.glob("*.json")):
             try:
-                reports.append(
-                    {"filename": p.name, "report": json.loads(p.read_text(encoding="utf-8"))}
-                )
+                report = json.loads(p.read_text(encoding="utf-8"))
             except Exception:
                 continue
+            reports.append({"filename": p.name, "report": report})
+            prov = report.get("_provenance", {}) if isinstance(report, dict) else {}
+            summary.append(
+                {
+                    "filename": p.name,
+                    "suite": report.get("suite") or report.get("eval") or p.stem,
+                    "generated_at_utc": prov.get("generated_at_utc") or report.get("timestamp_utc"),
+                    "git_head": prov.get("git_head"),
+                    "goldens_status": prov.get("goldens_status") or report.get("goldens_status"),
+                    "judge_mode": prov.get("judge_mode") or report.get("judge_mode"),
+                    "items_evaluated": report.get("items_evaluated")
+                    or report.get("evaluated_items"),
+                    "metrics": report.get("metrics") or report.get("deterministic_metrics") or {},
+                    "critical_bypasses": report.get("critical_bypasses"),
+                    "statement": report.get("statement"),
+                }
+            )
     return {
         "tenant_id": tenant.tenant_id,
         "user_id": user.user_id,
         "report_count": len(reports),
+        "labels": {
+            "goldens": "draft (unreviewed) until owner sign-off",
+            "judge": "fake deterministic judge unless a report says live",
+            "thresholds": "proposed only; thresholds.yaml remains TODO(owner)",
+        },
+        "summary": summary,
         "reports": reports,
     }

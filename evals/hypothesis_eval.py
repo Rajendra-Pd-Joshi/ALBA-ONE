@@ -106,7 +106,9 @@ def evaluate_hypotheses(
             "mandatory_baseline_rate": round(baseline_ok_runs / total_runs, 4),
             "counter_evidence_query_rate": round(counter_ev_runs / total_runs, 4),
         },
-        "geval_metrics": {
+        # Deterministic rubric, NOT DeepEval GEval (see deepeval_eval.py
+        # for real GEval in fake-judge mode; live judge is a user gate).
+        "deterministic_rubric_metrics": {
             "numeric_honesty": round(sum(numeric_honesty_scores) / total_runs, 4),
             "evidence_diversity": round(sum(diversity_scores) / total_runs, 4),
             "assumption_explicitness": round(sum(assumption_scores) / total_runs, 4),

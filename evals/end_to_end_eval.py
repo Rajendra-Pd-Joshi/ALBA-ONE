@@ -42,6 +42,8 @@ def evaluate_end_to_end(*, allow_draft: bool = False) -> dict[str, Any]:
     items = load_e2e_goldens(allow_draft=allow_draft)
     svc = DecisionOSWorkflowService()
     completed = 0
+    resumed = 0
+    writebacks = 0
 
     for item in items:
         dec = svc.create_decision(
@@ -93,6 +95,10 @@ def evaluate_end_to_end(*, allow_draft: bool = False) -> dict[str, Any]:
             edited_statement_en="Steward-approved decision lesson (English).",
             approved=True,
         )
+        if apr["http_status"] == 202:
+            resumed += 1
+        if wb["status"] == "written_back":
+            writebacks += 1
         if apr["http_status"] == 202 and wb["status"] == "written_back":
             completed += 1
 
@@ -102,8 +108,8 @@ def evaluate_end_to_end(*, allow_draft: bool = False) -> dict[str, Any]:
         "items_evaluated": len(items),
         "metrics": {
             "full_loop_completion_rate": round(completed / n, 4),
-            "outbox_resume_success_rate": 1.0,
-            "steward_writeback_rate": round(completed / n, 4),
+            "outbox_resume_success_rate": round(resumed / n, 4),
+            "steward_writeback_rate": round(writebacks / n, 4),
         },
     }
 

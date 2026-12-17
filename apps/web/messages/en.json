@@ -183,7 +183,7 @@
     "servers": "servers",
     "toolsCount": "tools",
     "evals": "Evaluation reports",
-    "evalsPending": "Eval reports are filled in Step 10; counts below are from the real API.",
+    "evalsPending": "Committed eval reports from the real API. Goldens are draft (unreviewed), judge is a deterministic fake unless a report says live, thresholds are proposed only.",
     "cost": "Cost (USD)",
     "latency": "Latency p95 (ms)",
     "errorRate": "Error rate",

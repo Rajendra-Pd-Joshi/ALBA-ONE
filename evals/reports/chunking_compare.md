@@ -1,11 +1,13 @@
-# ALBA ONE — Chunking Strategy Comparison Report
+# ALBA ONE eval report — chunking_compare
 
-- **Dataset:** `goldens/chunking_smoke.json` (6 items; 6 drafts)
-- **Selected Default Strategy:** `parent_child`
+- Generated: 2026-12-17T10:18:36.650830+00:00 · git `f1555de`
+- Goldens: draft (unreviewed) — owner sign-off pending
+- Judge: fake (deterministic lexical judge, not a live LLM)
+- Live calls: none — no paid/provider calls in this run
+- Thresholds: proposed only (evals/thresholds.proposed.yaml); evals/thresholds.yaml remains TODO(owner)
 
-| Strategy | Total Chunks | Avg Chars | Recall@3 | MRR@3 | nDCG@3 |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| `recursive_ja` | 28 | 154.4 | 1.0000 | 1.0000 | 1.0000 |
-| `semantic` | 39 | 100.3 | 1.0000 | 1.0000 | 1.0000 |
-| `parent_child` | 33 | 173.1 | 1.0000 | 1.0000 | 1.0000 |
-| `structure_aware` | 26 | 654.8 | 1.0000 | 1.0000 | 1.0000 |
+| Metric | Value |
+| :--- | ---: |
+| (see JSON report) | |
+
+Full structured data: `chunking_compare.json` in this directory.

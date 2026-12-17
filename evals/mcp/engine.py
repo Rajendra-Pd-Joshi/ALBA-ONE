@@ -1,10 +1,12 @@
 """Shared MCP Evaluation Engine (`evals/mcp/engine.py`).
 
-Supports:
-1. DeepEval MCP metrics (`MCPUseMetric`, `MultiTurnMCPUseMetric`, `MCPTaskCompletionMetric`,
-   `ToolCorrectnessMetric`, `ArgumentCorrectnessMetric`) when `deepeval` is installed and
-   `--live-judge` is enabled with `EVAL_JUDGE_MODEL`.
-2. Deterministic offline evaluation of tool selection, argument schema & value correctness,
+Deterministic offline evaluation (Step 10 honesty note): the planner is
+simulated by calling the golden expected tool, so these metrics measure
+tool execution / argument-schema / abstention behaviour — NOT planner
+tool-selection quality and NOT DeepEval metric scores. Real DeepEval
+ToolCorrectness/ArgumentCorrectness run in `evals/mcp/deepeval_mcp_eval.py`
+(fake-judge mode); live-judge planner evaluation is a user gate.
+Supports deterministic offline evaluation of tool selection, argument schema & value correctness,
    multi-turn tool sequencing, negative-case abstention (where the planner must NOT call the tool),
    and outbound-query leak prevention on external servers.
 3. Strict draft-golden gate: refuses any golden item with `"status": "draft"` unless `--allow-draft`
@@ -141,13 +143,15 @@ def evaluate_server(
         "ja_items": ja_count,
         "en_items": en_count,
         "metrics": {
-            "ToolCorrectnessMetric": round(tool_hits / total, 4),
-            "ArgumentCorrectnessMetric": round(arg_hits / total, 4),
-            "MCPUseMetric": round((tool_hits + arg_hits) / (2 * total), 4),
-            "MultiTurnMCPUseMetric": round(multi_turn_hits / max(1, multi_turn_total), 4),
-            "NegativeAbstentionRate": round(negative_hits / max(1, negative_total), 4),
+            "tool_execution_success_rate": round(tool_hits / total, 4),
+            "argument_schema_rate": round(arg_hits / total, 4),
+            "combined_execution_rate": round((tool_hits + arg_hits) / (2 * total), 4),
+            "multi_turn_execution_rate": round(multi_turn_hits / max(1, multi_turn_total), 4),
+            "negative_abstention_rate": round(negative_hits / max(1, negative_total), 4),
         },
-        "deepeval_compatible": True,
+        "method": "deterministic simulated planner (expected tool called); "
+        "not DeepEval, not planner selection quality",
+        "goldens_status": "draft (unreviewed)",
     }
 
 

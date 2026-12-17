@@ -151,8 +151,8 @@ class TestWebSearchSSRFAndOutboundGuard(unittest.TestCase):
 
         report = evaluate_server("web_search", allow_draft=True)
         self.assertEqual(report["items_evaluated"], 16)
-        self.assertEqual(report["metrics"]["ToolCorrectnessMetric"], 1.0)
-        self.assertEqual(report["metrics"]["NegativeAbstentionRate"], 1.0)
+        self.assertEqual(report["metrics"]["tool_execution_success_rate"], 1.0)
+        self.assertEqual(report["metrics"]["negative_abstention_rate"], 1.0)
 
 
 if __name__ == "__main__":

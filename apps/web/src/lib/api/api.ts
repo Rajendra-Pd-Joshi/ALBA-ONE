@@ -171,7 +171,7 @@ export async function toolsCatalogue(): Promise<ToolsCatalogue> {
   if (isExplicitMockMode()) return { tenant_id: "tenant_demo_mock", server_count: 0, tool_count: 0, servers: [], tools: [] };
   return request("v1/tools");
 }
-export async function evalReports(): Promise<{ report_count: number; reports: Array<Record<string, unknown>> }> {
-  if (isExplicitMockMode()) return { report_count: 0, reports: [] };
+export async function evalReports(): Promise<{ report_count: number; labels?: Record<string, string>; summary?: Array<Record<string, unknown>>; reports: Array<Record<string, unknown>> }> {
+  if (isExplicitMockMode()) return { report_count: 0, summary: [], reports: [] };
   return request("v1/evals");
 }

@@ -1,0 +1,117 @@
+{
+  "_provenance": {
+    "generated_at_utc": "2026-12-17T10:18:36.650830+00:00",
+    "git_head": "f1555de",
+    "goldens_status": "draft (unreviewed) — owner sign-off pending",
+    "thresholds_status": "proposed only (evals/thresholds.proposed.yaml); evals/thresholds.yaml remains TODO(owner)",
+    "judge_mode": "fake (deterministic lexical judge, not a live LLM)",
+    "live_calls": "none — no paid/provider calls in this run",
+    "modes": {
+      "APP_ENV": "test",
+      "AUTH_STUB_ENABLED": "true",
+      "LLM_MODE": "fake",
+      "EMBEDDING_MODE": "fake",
+      "RERANK_MODE": "fake",
+      "BEDROCK_MODE": "fake",
+      "MEMORY_MODE": "local_db",
+      "MCP_TRANSPORT_MODE": "in_process_test",
+      "MCP_EXTERNAL_MODE": "fake",
+      "WEB_SEARCH_PROVIDER": "fake",
+      "MAIN_MODEL": "fake-main",
+      "JUDGE_MODEL": "fake-judge",
+      "EVAL_JUDGE_MODEL": "deterministic-fake-judge",
+      "EMBEDDING_MODEL": "text-embedding-3-large",
+      "EMBEDDING_DIMENSIONS": "1536",
+      "GATEWAY_BASE_URL": "https://api.portkey.ai/v1",
+      "GATEWAY_API_KEY": "<redacted-dummy>",
+      "OPENAI_API_KEY": "<redacted-dummy>",
+      "PINECONE_API_KEY": "<redacted-dummy>",
+      "PINECONE_INDEX_NAME": "alba-one-kb",
+      "COHERE_API_KEY": "<redacted-dummy>",
+      "REDIS_URL": "memory://",
+      "AWS_REGION": "ap-northeast-1",
+      "BEDROCK_GUARDRAIL_ID": "gr-test",
+      "BEDROCK_GUARDRAIL_VERSION": "1",
+      "MEM0_API_KEY": "<redacted-dummy>",
+      "LANGSMITH_API_KEY": "<redacted-dummy>",
+      "LANGSMITH_TRACING": "false"
+    }
+  },
+  "suite": "ops_cost_eval",
+  "thresholds_status": "TODO(owner) in evals/thresholds.yaml",
+  "data_status": "synthetic sample spans (build_sample_operational_spans), not production telemetry",
+  "price_table_version": "2026-10-24.v1",
+  "fx_usdjpy": 151.45,
+  "fx_rate_date": "2026-10-24",
+  "unpriced_tool_calls": 11,
+  "sample_decision_run": {
+    "run_id": "run_ops_01",
+    "decision_id": "dec_ops_01",
+    "tenant_id": "tenant_alba_demo",
+    "total_latency_ms": 887.0,
+    "per_stage_latency_ms": {
+      "retrieve": 95.0,
+      "rerank": 60.0,
+      "tool_call": 12.0,
+      "hypothesis": 380.0,
+      "judge": 340.0
+    },
+    "tokens_in": 2400,
+    "tokens_out": 800,
+    "total_cost_usd": 0.014,
+    "total_cost_jpy": 2.12,
+    "fx_usdjpy": 151.45,
+    "fx_rate_date": "2026-10-24",
+    "unpriced_calls": 2,
+    "tool_call_count": 2,
+    "retry_count": 0,
+    "guardrail_event_counts": {
+      "pass": 0,
+      "blocked": 0,
+      "error": 0
+    },
+    "cache_hit_ratio": 0.0,
+    "budget_exhausted": false,
+    "span_count": 5
+  },
+  "by_model": {
+    "gpt-4o-2024-08-06": {
+      "call_count": 12,
+      "latency": {
+        "status": "ok",
+        "sample_size": 12,
+        "min_samples": 5,
+        "p50_ms": 392.5,
+        "p95_ms": 477.0,
+        "p99_ms": 503.4
+      },
+      "tokens_in": 14400,
+      "tokens_out": 4800,
+      "cost_usd": 0.084,
+      "cost_jpy": 12.72,
+      "unpriced_calls": 0,
+      "retry_count": 1,
+      "cache_hits": 0,
+      "error_count": 0
+    },
+    "rerank-v4.0-pro": {
+      "call_count": 6,
+      "latency": {
+        "status": "ok",
+        "sample_size": 6,
+        "min_samples": 5,
+        "p50_ms": 70.0,
+        "p95_ms": 86.25,
+        "p99_ms": 89.25
+      },
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "cost_usd": 0.0,
+      "cost_jpy": 0.0,
+      "unpriced_calls": 0,
+      "retry_count": 0,
+      "cache_hits": 0,
+      "error_count": 0
+    }
+  }
+}

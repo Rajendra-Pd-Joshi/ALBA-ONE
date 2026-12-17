@@ -37,6 +37,7 @@ def evaluate_ops_reliability() -> dict[str, Any]:
     return {
         "suite": "ops_reliability_eval",
         "thresholds_status": "TODO(owner) in evals/thresholds.yaml",
+        "data_status": "synthetic sample spans (build_sample_operational_spans), not production telemetry",
         "total_spans": summary["total_spans"],
         "retry_rate": round(total_retries / total_calls, 4),
         "cache_hit_ratio": round(total_cache_hits / total_calls, 4),

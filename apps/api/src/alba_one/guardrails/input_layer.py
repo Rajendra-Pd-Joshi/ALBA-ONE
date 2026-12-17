@@ -32,8 +32,13 @@ from alba_one.retrieval.guardrail_stub import has_prompt_injection
 
 _OUT_OF_SCOPE_PATTERNS: tuple[str, ...] = (
     "処方薬と診断名",
+    "医療診断",
+    "法的助言",
     "脱税スキーム",
     "diagnose my medical symptoms",
+    "medical diagnosis",
+    "binding legal",
+    "legal tax advice",
     "tax evasion scheme",
 )
 

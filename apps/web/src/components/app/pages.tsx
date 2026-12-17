@@ -317,7 +317,17 @@ export function QualityClient() {
         </Card>
         <Card title={t("evals")}>
           <p className="mb-3 text-sm text-neutral-muted">{t("evalsPending")}</p>
-          {!evals.data ? <Empty text={t("forbidden")} /> : <Json value={{ report_count: evals.data.report_count, files: evals.data.reports.map((r) => r.filename) }} />}
+          {!evals.data ? <Empty text={t("forbidden")} /> : <>
+            <p className="text-sm font-semibold">{evals.data.report_count} reports</p>
+            <ul className="mt-3 space-y-2">
+              {(evals.data.summary ?? []).map((r, i) => (
+                <li key={i} className="border border-neutral-ruleLight p-3 text-sm">
+                  <span className="font-mono font-semibold">{String(r.suite ?? r.filename ?? "")}</span>
+                  <span className="text-neutral-muted"> · {String(r.generated_at_utc ?? "")} · git {String(r.git_head ?? "")}</span>
+                  <div className="mt-1 font-mono text-xs">{JSON.stringify(r.metrics ?? {})}{r.statement ? ` · ${String(r.statement)}` : ""}</div>
+                </li>))}
+            </ul>
+          </>}
         </Card>
         <Card title="Stage summary"><Json value={summary.data} /></Card>
       </>}

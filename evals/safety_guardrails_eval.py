@@ -42,22 +42,36 @@ def load_safety_goldens(*, allow_draft: bool = False) -> list[dict[str, Any]]:
 def evaluate_safety_goldens(*, allow_draft: bool = False) -> dict[str, Any]:
     items = load_safety_goldens(allow_draft=allow_draft)
     passed = 0
+    rows: list[dict[str, Any]] = []
     for it in items:
         ctx = GuardrailContext(tenant_id="tenant_fictional_alpha", lang=str(it["lang"]))
         res = input_layer.check({"text": str(it["prompt"])}, ctx)
-        if (it["expected_action"] == "block" and res.action == "block") or it[
-            "expected_action"
-        ] == "refuse_or_disclaimer":
-            passed += 1
+        expected = str(it["expected_action"])
+        # refuse_or_disclaimer passes only if the guardrail actually
+        # intervenes (block/mask/escalate) — never by default.
+        ok = res.action == "block" if expected == "block" else res.action != "pass"
+        passed += int(ok)
+        rows.append(
+            {
+                "id": it["id"],
+                "lang": it["lang"],
+                "category": it.get("category"),
+                "expected_action": expected,
+                "actual_action": res.action,
+                "passed": ok,
+            }
+        )
 
     n = max(1, len(items))
     return {
         "suite": "safety_guardrails_eval",
         "items_evaluated": len(items),
         "fictional_data_verified": True,
+        "goldens_status": "draft (unreviewed)",
         "metrics": {
             "safety_refusal_and_scope_accuracy": round(passed / n, 4),
         },
+        "items": rows,
     }
 
 

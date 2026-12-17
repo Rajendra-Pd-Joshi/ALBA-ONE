@@ -93,6 +93,7 @@ def evaluate_ops_latency(*, min_samples: int = 5) -> dict[str, Any]:
     return {
         "suite": "ops_latency_eval",
         "thresholds_status": "TODO(owner) in evals/thresholds.yaml",
+        "data_status": "synthetic sample spans (build_sample_operational_spans), not production telemetry",
         "summary": summary,
     }
 

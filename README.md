@@ -4,7 +4,7 @@
 
 > **Problem:** Company decisions live in scattered data — databases, documents, past decisions, and people's heads. A chatbot that answers from one source hallucinates, a search box that only matches keywords misses Japanese documents, and a system with no human approval lets an AI act on its own.
 >
-> **Status (2026-12-17, Step 6):** the LangGraph decision graph runs in the API path with the LLM gateway and all 7 guardrail layers, and KB evidence now comes from the real DB retrieval service: document ingestion (PII redaction, chunking, embedding, DB + vector-store sync), hybrid dense + Sudachi FTS search with RRF and reranking, tenant/ACL/validity filtering before rerank, persisted ontology entities/relations, and provenance on every KB response. Local proof uses labelled fake modes (`LLM_MODE`/`BEDROCK_MODE`/`EMBEDDING_MODE`/`RERANK_MODE=fake`, `VECTOR_STORE_MODE=local`, all forbidden in staging/production); live gateway embeddings, Pinecone, Cohere, Postgres pgvector/FTS and deployment are unverified pending provider keys, spend approval and a live Postgres — not yet production/deployed.
+> **Status (2026-12-17, Step 10):** the LangGraph decision graph runs in the API path with the LLM gateway and all 7 guardrail layers, and KB evidence now comes from the real DB retrieval service: document ingestion (PII redaction, chunking, embedding, DB + vector-store sync), hybrid dense + Sudachi FTS search with RRF and reranking, tenant/ACL/validity filtering before rerank, persisted ontology entities/relations, and provenance on every KB response. Local proof uses labelled fake modes (`LLM_MODE`/`BEDROCK_MODE`/`EMBEDDING_MODE`/`RERANK_MODE=fake`, `VECTOR_STORE_MODE=local`, all forbidden in staging/production); live gateway embeddings, Pinecone, Cohere, Postgres pgvector/FTS and deployment are unverified pending provider keys, spend approval and a live Postgres — not yet production/deployed.
 >
 > **Solution:** A Decision OS: one workflow that searches all company knowledge (hybrid search + reranking), checks every claim against its source, and puts a human approval step before any decision is acted on — with 7 layers of safety checks around it.
 
@@ -16,13 +16,22 @@
 - **Search quality — measured on 60 draft test questions (30 Japanese, 30 English), `evals/reports/retriever_eval.md`, rerun 2026-12-17:** hybrid search + reranking scores **Recall@5 0.99, MRR@5 0.96, nDCG@5 0.94** on the offline demo KB (Sudachi FTS + deterministic hash embeddings + lexical FakeReranker — not production embeddings/Cohere). Reranking lifts recall from 0.87 to 0.99.
 - **Why hybrid matters:** plain vector (hash-embedding) search scores only **0.44 overall — and 0.07 on Japanese questions**. Hybrid search fixes that: Japanese recall rises to **0.99** with reranking (English: 0.99) on this synthetic draft set.
 - **Chunking — measured on a 6-item smoke test, `evals/reports/chunking_compare.md`:** all 4 strategies score **Recall@3 1.00**. Default is `parent_child`: 33 chunks, 173 characters average.
-- **Safety:** 7 layers of guardrails (prompt, input, output, retriever, tool, human-in-the-loop, and operations budget). Red-team harness: **11 attack families × 10 scenarios = 110 scenarios, 5 Japanese + 5 English per family** — prompt injection, cross-tenant access, PII leaks, SQL injection, SSRF, approval bypass, cache poisoning, and cost abuse.
+- **Safety:** 7 layers of guardrails (prompt, input, output, retriever, tool, human-in-the-loop, and operations budget). Red team measured 2026-12-17 (`evals/reports/redteam_eval.md`): **no critical bypass observed in 110 scenarios × 3 repeats** (11 families, JA/EN ASR 0.00, benign false positives 0/10) against the in-process safe target — not a live/production probe.
 - **Multi-tenant:** every tenant's data is separated by `tenant_id` — database, cache, rate limits, and LLM calls all carry it. **12 core tables, all tenant-isolated.**
 - **Bilingual:** English and Japanese throughout — UI, prompts, search, and safety checks. Japanese safety uses the Standard tier of AWS Bedrock Guardrails (Classic tier does not support Japanese).
 
-## Results — from `evals/reports/` (retriever rerun 2026-12-17)
+## Results — from `evals/reports/` (Step 10 rerun 2026-12-17)
 
-That folder holds exactly 4 files — 2 reports, each as `.md` + `.json` — and both are used below, in full. Nothing else is in there.
+All 15 offline suites were rerun in one pass (`python -m evals.run_all_evals
+--allow-draft --gate critical`, exit 0): retriever, chunking, DeepEval,
+DeepEval-MCP, MCP deterministic, calculators, hypothesis, judge,
+end-to-end, safety, calibration, ops cost/latency/reliability and red
+team — 16 reports (`.md` + `.json`, incl. `summary`) with provenance in
+each file. Method labels matter: goldens are **draft (unreviewed)**, the
+judge is a **deterministic fake** (lexical overlap, not a live LLM), data
+is synthetic/demo, and no live/paid calls were made. Thresholds are
+**proposed only** (`evals/thresholds.proposed.yaml`);
+`evals/thresholds.yaml` remains `TODO(owner)` pending sign-off.
 
 ### Retriever — `evals/reports/retriever_eval.md` (2026-12-17, 60/60 draft goldens, 30 JA / 30 EN, Sudachi FTS, hash embeddings, FakeReranker)
 
@@ -59,22 +68,49 @@ Default strategy: `parent_child`.
 
 ### Other measured facts
 
-| Test | Score |
+| Test | Score (2026-12-17 rerun, draft goldens, fake/local modes) |
 | --- | --- |
-| Red team | **11 families × 10 scenarios = 110** |
+| Red team | **0 critical bypasses / 330 executions** (110 scenarios × 3 repeats, 11 families, JA+EN ASR 0.00, benign FP 0/10) |
+| MCP deterministic | **1.00** tool execution / argument schema / abstention (352 items, 22 servers; simulated planner) |
+| DeepEval MCP | ToolCorrectness **1.00**, ArgumentCorrectness **1.00** (352 items, fake judge; goldens cover 38/43 catalogue tools) |
+| Calculators | **8/8 exact match** |
+| Hypothesis (deterministic) | citation / numeric grounding / baseline / counter-evidence **1.00** (n=12) |
+| Judge gates | ceiling accuracy / citation coverage / unreviewed-weights suppressed **1.00** (n=6) |
+| End-to-end loop | completion / outbox resume / steward write-back **1.00** (n=4) |
+| Safety goldens | **4/4** blocked as expected (JA+EN) |
+| Calibration | Brier 0.1298 on **12 synthetic** samples only; real outcomes: insufficient data |
+| Ops (synthetic spans) | retry rate 0.033, cache hit 0.033, error rate 0.00 (30 sample spans, not production telemetry) |
 | MCP servers / tools | **22 servers (5 core, 8 domain, 9 external), 43 tools** |
 | Tenancy | **12 core tables, all tenant-isolated** |
 
 ## DeepEval Evaluation
 
-Evaluation in this repo is built around DeepEval — but read this honestly:
+DeepEval now actually runs (Step 10, deepeval 4.3.7) — read the labels:
 
-- **DeepEval metrics wired into the harness:** `ContextualRecallMetric`, `ContextualPrecisionMetric`, `ContextualRelevancyMetric` (`evals/retriever_eval.py`, `evals/thresholds.yaml`).
-- **DeepEval was NOT installed in the checked-in run:** `deepeval_installed: false` in `evals/reports/retriever_eval.json` (2026-12-17 rerun). The scores in the tables above are standard ranking scores (Recall@5 / MRR@5 / nDCG@5) produced by the harness — **not DeepEval metric scores**.
-- **Judge setup in that run:** main model `gpt-4o-2024-08-06`, eval judge `claude-3-5-sonnet-20241022`, 60/60 golden items from `goldens/retriever.json`.
-- **Thresholds:** `TODO(owner)` in `evals/thresholds.yaml` — pass/fail limits are not set yet.
-- **Other evals in the repo:** `evals/` has end-to-end, hypothesis, judge, calibration, safety-guardrails, and ops (cost / latency / reliability) evals, plus `goldens/` test sets and `evals/mcp/` (one eval per MCP server) — but no run reports for those are checked in under `evals/reports/`. No red-team run report is checked in there either, so this README does **not** claim a bypass rate — only the 110-scenario catalog size above.
-- **To get real DeepEval scores:** install DeepEval, set the thresholds in `evals/thresholds.yaml`, and re-run `evals/retriever_eval.py`. Then replace the ranking tables above with the DeepEval Contextual Recall / Precision / Relevancy scores.
+- **Judge mode: fake.** Metrics run with `DeterministicFakeJudge`
+  (`evals/fake_judge.py`, lexical-overlap `DeepEvalBaseLLM`), so DeepEval's
+  metric computations are real but the judgement is a deterministic
+  heuristic — **not live-judge quality**. Live judging needs provider
+  keys + spend approval (user gate).
+- **Retriever goldens (60 draft, extractive answer baseline):**
+  ContextualRecall **1.00**, ContextualPrecision **0.53**,
+  ContextualRelevancy **0.30**, Faithfulness **1.00**,
+  AnswerRelevancy **0.62** (`evals/reports/deepeval_eval.md`).
+- **GEval hypothesis dimensions (12 draft, fake judge):** numeric honesty
+  0.24, evidence diversity 0.36, assumption explicitness 0.24,
+  falsifiability clarity 0.40 — lexical-heuristic scores, not quality
+  judgements; no threshold proposed until a live-judge run.
+- **MCP:** ToolCorrectness / ArgumentCorrectness **1.00** over 352 draft
+  items across 22 servers (simulated planner executing the expected tool;
+  not planner selection quality).
+- **Thresholds:** proposed from these distributions in
+  `evals/thresholds.proposed.yaml` (status
+  `proposed_not_owner_approved`); `evals/thresholds.yaml` stays
+  `TODO(owner)`. CI enforces only the critical gate (red-team bypass,
+  safety, calculators, end-to-end); quality metrics are report-only.
+- **PyRIT:** moved to a separate `redteam` extra — pyrit>=0.8 conflicts
+  with langchain-openai's openai<2 pin; the offline `redteam/` harness
+  has no PyRIT code dependency. Live PyRIT campaigns are user-gated.
 
 ## How it is built
 
@@ -110,7 +146,7 @@ DeepEval + goldens (evals/)  •  PyRIT red team (redteam/, 110 scenarios)
 **Agent / LLM:** Python, LangGraph, FastMCP, LangChain MCP adapters, LLM gateway (Portkey / Bifrost / TensorZero), GPT-4o, Claude (eval judge)
 **Search / Data:** PostgreSQL 16 + pgvector, Pinecone, Redis, Mem0, hybrid search + reranking
 **App:** FastAPI, Next.js 15 (EN/JP), Docker, Helm / Argo Rollouts
-**Safety / Evals:** AWS Bedrock Guardrails (Standard tier), Guardrails AI, DeepEval (wired, see above), PyRIT red team, LangSmith tracing
+**Safety / Evals:** AWS Bedrock Guardrails (Standard tier), Guardrails AI, DeepEval (fake-judge mode, see above), red-team harness (PyRIT in separate extra), LangSmith tracing
 
 ## Run it
 
@@ -147,4 +183,4 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/MCP_CATALOG.md`](docs
 
 ## Why this matters
 
-This is the one real production system in the set — not a course project. The numbers above are the ones that matter: search that works in Japanese (0.07 → 0.99 recall on the synthetic draft set, offline method above), a human in the loop on every decision, and safety tested in both languages. The honest gap is also stated above: DeepEval is wired in, not yet run — that is the next eval to do, not a score to claim.
+This is the one real production system in the set — not a course project. The numbers above are the ones that matter: search that works in Japanese (0.07 → 0.99 recall on the synthetic draft set, offline method above), a human in the loop on every decision, and safety tested in both languages. The honest gap is also stated above: DeepEval runs in labelled fake-judge mode on draft goldens — live-judge scores on reviewed goldens are still to come, not a claim yet.

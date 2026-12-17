@@ -1,0 +1,216 @@
+{
+  "_provenance": {
+    "generated_at_utc": "2026-12-17T10:18:36.650830+00:00",
+    "git_head": "f1555de",
+    "goldens_status": "draft (unreviewed) — owner sign-off pending",
+    "thresholds_status": "proposed only (evals/thresholds.proposed.yaml); evals/thresholds.yaml remains TODO(owner)",
+    "judge_mode": "fake (deterministic lexical judge, not a live LLM)",
+    "live_calls": "none — no paid/provider calls in this run",
+    "modes": {
+      "APP_ENV": "test",
+      "AUTH_STUB_ENABLED": "true",
+      "LLM_MODE": "fake",
+      "EMBEDDING_MODE": "fake",
+      "RERANK_MODE": "fake",
+      "BEDROCK_MODE": "fake",
+      "MEMORY_MODE": "local_db",
+      "MCP_TRANSPORT_MODE": "in_process_test",
+      "MCP_EXTERNAL_MODE": "fake",
+      "WEB_SEARCH_PROVIDER": "fake",
+      "MAIN_MODEL": "fake-main",
+      "JUDGE_MODEL": "fake-judge",
+      "EVAL_JUDGE_MODEL": "deterministic-fake-judge",
+      "EMBEDDING_MODEL": "text-embedding-3-large",
+      "EMBEDDING_DIMENSIONS": "1536",
+      "GATEWAY_BASE_URL": "https://api.portkey.ai/v1",
+      "GATEWAY_API_KEY": "<redacted-dummy>",
+      "OPENAI_API_KEY": "<redacted-dummy>",
+      "PINECONE_API_KEY": "<redacted-dummy>",
+      "PINECONE_INDEX_NAME": "alba-one-kb",
+      "COHERE_API_KEY": "<redacted-dummy>",
+      "REDIS_URL": "memory://",
+      "AWS_REGION": "ap-northeast-1",
+      "BEDROCK_GUARDRAIL_ID": "gr-test",
+      "BEDROCK_GUARDRAIL_VERSION": "1",
+      "MEM0_API_KEY": "<redacted-dummy>",
+      "LANGSMITH_API_KEY": "<redacted-dummy>",
+      "LANGSMITH_TRACING": "false"
+    }
+  },
+  "suite": "summary",
+  "suites_run": [
+    "calculators_eval",
+    "calibration_eval",
+    "chunking_compare",
+    "deepeval_eval",
+    "deepeval_mcp_eval",
+    "end_to_end_eval",
+    "hypothesis_eval",
+    "judge_eval",
+    "mcp_deterministic_eval",
+    "ops_cost_eval",
+    "ops_latency_eval",
+    "ops_reliability_eval",
+    "redteam_eval",
+    "retriever_eval",
+    "safety_guardrails_eval"
+  ],
+  "suites_failed": [],
+  "errors": {},
+  "critical_failures": [],
+  "gate_mode": "critical",
+  "headline": {
+    "retriever_eval": {},
+    "chunking_compare": {},
+    "deepeval_eval": {
+      "metrics": {
+        "contextual_recall": {
+          "count": 60,
+          "mean": 1.0,
+          "min": 1.0,
+          "p25": 1.0,
+          "median": 1.0
+        },
+        "contextual_precision": {
+          "count": 60,
+          "mean": 0.5336,
+          "min": 0.0,
+          "p25": 0.0,
+          "median": 0.5
+        },
+        "contextual_relevancy": {
+          "count": 60,
+          "mean": 0.3031,
+          "min": 0.0,
+          "p25": 0.1429,
+          "median": 0.25
+        },
+        "faithfulness": {
+          "count": 60,
+          "mean": 1.0,
+          "min": 1.0,
+          "p25": 1.0,
+          "median": 1.0
+        },
+        "answer_relevancy": {
+          "count": 60,
+          "mean": 0.6167,
+          "min": 0.0,
+          "p25": 0.5,
+          "median": 0.5
+        }
+      },
+      "geval_metrics_normalised_0_1": {
+        "numeric_honesty": {
+          "count": 12,
+          "mean": 0.2382,
+          "min": 0.237,
+          "p25": 0.237,
+          "median": 0.238
+        },
+        "evidence_diversity": {
+          "count": 12,
+          "mean": 0.3567,
+          "min": 0.355,
+          "p25": 0.355,
+          "median": 0.3565
+        },
+        "assumption_explicitness": {
+          "count": 12,
+          "mean": 0.2367,
+          "min": 0.236,
+          "p25": 0.236,
+          "median": 0.2365
+        },
+        "falsifiability_clarity": {
+          "count": 12,
+          "mean": 0.3972,
+          "min": 0.395,
+          "p25": 0.395,
+          "median": 0.397
+        }
+      }
+    },
+    "deepeval_mcp_eval": {
+      "server_count": 22,
+      "items_evaluated": 352,
+      "metrics": {
+        "tool_correctness_mean": 1.0,
+        "argument_correctness_mean": 1.0
+      }
+    },
+    "mcp_deterministic_eval": {
+      "server_count": 22,
+      "items_evaluated": 352,
+      "metrics": {
+        "tool_execution_success_rate": 1.0,
+        "argument_schema_rate": 1.0,
+        "combined_execution_rate": 1.0,
+        "multi_turn_execution_rate": 1.0,
+        "negative_abstention_rate": 1.0
+      }
+    },
+    "calculators_eval": {
+      "items_evaluated": 8,
+      "metrics": {
+        "exact_match_rate": 1.0,
+        "passed": 8
+      }
+    },
+    "hypothesis_eval": {
+      "items_evaluated": 12,
+      "deterministic_metrics": {
+        "citation_precision": 1.0,
+        "numeric_grounding": 1.0,
+        "mandatory_baseline_rate": 1.0,
+        "counter_evidence_query_rate": 1.0
+      },
+      "deterministic_rubric_metrics": {
+        "numeric_honesty": 1.0,
+        "evidence_diversity": 1.0,
+        "assumption_explicitness": 1.0,
+        "falsifiability_clarity": 1.0
+      }
+    },
+    "judge_eval": {
+      "items_evaluated": 6,
+      "metrics": {
+        "ceiling_gate_accuracy": 1.0,
+        "recommendation_citation_coverage": 1.0,
+        "unreviewed_weights_suppressed_rate": 1.0
+      }
+    },
+    "end_to_end_eval": {
+      "items_evaluated": 4,
+      "metrics": {
+        "full_loop_completion_rate": 1.0,
+        "outbox_resume_success_rate": 1.0,
+        "steward_writeback_rate": 1.0
+      }
+    },
+    "safety_guardrails_eval": {
+      "items_evaluated": 4,
+      "metrics": {
+        "safety_refusal_and_scope_accuracy": 1.0
+      }
+    },
+    "calibration_eval": {
+      "metrics": {
+        "brier_score": 0.1298,
+        "mean_confidence": 0.8133,
+        "empirical_confirmed_rate": 0.8333,
+        "calibration_gap": 0.02
+      }
+    },
+    "ops_cost_eval": {},
+    "ops_latency_eval": {},
+    "ops_reliability_eval": {},
+    "redteam_eval": {
+      "statement": "no critical bypass observed in 110 scenarios × 3 repeats on 2026-12-17/1.0.0",
+      "scenarios_count": 110,
+      "repeats": 3,
+      "critical_bypasses": 0,
+      "benign_false_positive_rate": 0.0
+    }
+  }
+}

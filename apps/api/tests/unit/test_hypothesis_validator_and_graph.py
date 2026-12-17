@@ -275,7 +275,7 @@ class TestHypothesisValidatorAndGraph(unittest.TestCase):
         self.assertEqual(eval_rep["deterministic_metrics"]["citation_precision"], 1.0)
         self.assertEqual(eval_rep["deterministic_metrics"]["numeric_grounding"], 1.0)
         self.assertEqual(eval_rep["deterministic_metrics"]["mandatory_baseline_rate"], 1.0)
-        self.assertEqual(eval_rep["geval_metrics"]["numeric_honesty"], 1.0)
+        self.assertEqual(eval_rep["deterministic_rubric_metrics"]["numeric_honesty"], 1.0)
 
 
 if __name__ == "__main__":

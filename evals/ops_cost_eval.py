@@ -42,6 +42,7 @@ def evaluate_ops_cost() -> dict[str, Any]:
     return {
         "suite": "ops_cost_eval",
         "thresholds_status": "TODO(owner) in evals/thresholds.yaml",
+        "data_status": "synthetic sample spans (build_sample_operational_spans), not production telemetry",
         "price_table_version": by_model["price_table_version"],
         "fx_usdjpy": by_model["fx_usdjpy"],
         "fx_rate_date": by_model["fx_rate_date"],

@@ -64,7 +64,16 @@ dev = [
     "mypy>=1.11.2,<2.0.0",
     "types-PyYAML>=6.0.12",
     "types-redis>=4.6.0",
-    "deepeval>=1.4.5,<2.0.0",
+    # DeepEval 1.x breaks against current sentry-sdk (profiles_sample_rate);
+    # 3.x/4.x verified in Step 10 fake-judge runs.
+    "deepeval>=3.0.0,<5.0.0",
+]
+
+# PyRIT is intentionally NOT in dev: pyrit>=0.8 pulls openai>=2, which
+# conflicts with langchain-openai<0.3 (openai<2). Install in a separate
+# environment for live red-team campaigns (user-gated); the offline
+# redteam/ harness has no PyRIT code dependency.
+redteam = [
     "pyrit>=0.8.0,<1.0.0",
 ]
 

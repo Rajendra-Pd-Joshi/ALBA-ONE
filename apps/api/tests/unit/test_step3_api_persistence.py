@@ -181,7 +181,12 @@ def test_full_lifecycle_over_http_and_restart_persistence(
         assert fetched_outcome.json()["proposed_lesson"]["status"] == "active"
 
         listed = client.get("/api/v1/decisions", headers=_headers("analyst1", "analyst"))
-        assert [d["decision_id"] for d in listed.json()["items"]] == [decision_id]
+        listed_ids = [d["decision_id"] for d in listed.json()["items"]]
+        # The created decision persists across restart. The labelled
+        # synthetic demo decision (dec_demo_001, seeded by MCP domain
+        # handlers in shared-DB test envs) may also be listed.
+        assert decision_id in listed_ids
+        assert set(listed_ids) <= {decision_id, "dec_demo_001"}
 
         # Seed on restart is idempotent: counts unchanged (28 docs incl. lesson).
         kb = client.get("/api/v1/kb/status", headers=_headers("analyst1", "analyst"))
