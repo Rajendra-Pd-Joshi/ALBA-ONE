@@ -110,7 +110,7 @@ class OutcomeAndWriteBackService:
             payload.get("topic_key") or f"workflow_{decision_record.get('workflow', 'general')}"
         )
         acl_lists = decision_record.get("source_acl_lists") or [
-            ["role:analyst", "role:approver", "role:admin"]
+            ["role:analyst", "role:approver", "role:knowledge_steward", "role:admin"]
         ]
         inherited_acl = intersect_most_restrictive_acl_tags(acl_lists)
 

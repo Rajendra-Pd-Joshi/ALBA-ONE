@@ -16,6 +16,19 @@ from alba_one.mcp_servers.staffing.calculators.overtime import calculate_overtim
 from alba_one.mcp_servers.vessel_allocation.calculators.berth import calculate_berth_ukc_margin
 
 
+def _echo_option_identity(args: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+    """Tag a calculator result with the option it was computed for.
+
+    Comparison rows must only ever read the run tagged with their own
+    option_id; route/basis make the differing inputs auditable.
+    """
+    identity = {k: args[k] for k in ("option_id", "route_code", "basis") if args.get(k)}
+    if identity:
+        result["option_id"] = identity.get("option_id")
+        result.setdefault("inputs", {}).update(identity)
+    return result
+
+
 def handle_calc_sla_breach(args: dict[str, Any]) -> dict[str, Any]:
     res = calculate_sla_breach_probability(
         sla_limit_hours=float(args.get("sla_limit_hours", 6.0)),
@@ -29,7 +42,7 @@ def handle_calc_sla_breach(args: dict[str, Any]) -> dict[str, Any]:
         min_sample_size=int(args.get("min_sample_size", 5)),
         seed=int(args.get("seed", 42)),
     )
-    return res.to_dict()
+    return _echo_option_identity(args, res.to_dict())
 
 
 def handle_calc_route_cost_jpy(args: dict[str, Any]) -> dict[str, Any]:
@@ -40,7 +53,7 @@ def handle_calc_route_cost_jpy(args: dict[str, Any]) -> dict[str, Any]:
         highway_toll_jpy=float(args.get("highway_toll_jpy", 18000.0)),
         currency=str(args.get("currency", "JPY")),
     )
-    return res.to_dict()
+    return _echo_option_identity(args, res.to_dict())
 
 
 def handle_calc_overtime_margin(args: dict[str, Any]) -> dict[str, Any]:

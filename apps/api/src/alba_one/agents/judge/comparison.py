@@ -22,7 +22,7 @@ from typing import Any, Literal
 
 import yaml
 
-from alba_one.agents.hypothesis.ledger import EvidenceLedger
+from alba_one.agents.hypothesis.ledger import EvidenceLedger, EvidenceLedgerItem
 from alba_one.agents.hypothesis.validator import ValidatedHypothesis, resolve_locator
 from alba_one.kb.indexer import find_repo_root
 
@@ -165,6 +165,33 @@ def _evaluate_hard_limit(val: Any, spec: CriterionSpec) -> bool | None:
     return None
 
 
+def _item_option_id(item: EvidenceLedgerItem) -> str | None:
+    """Option a calculator run was computed for, if tagged."""
+    data = item.structured_data or {}
+    inputs = data.get("inputs") if isinstance(data.get("inputs"), dict) else {}
+    option_id = data.get("option_id") or inputs.get("option_id")
+    return str(option_id) if option_id else None
+
+
+def _select_item_for_option(
+    items: list[EvidenceLedgerItem], hypothesis_id: str
+) -> EvidenceLedgerItem | None:
+    """Pick the evidence item for one option row.
+
+    Option-tagged calculator runs are per-option: a row reads ONLY the
+    run tagged with its own hypothesis_id, and stays `missing` rather
+    than borrowing another option's numbers. Untagged items are shared
+    criteria (e.g. overtime margin) and apply to every row.
+    """
+    tagged = [it for it in items if _item_option_id(it)]
+    if tagged:
+        for it in tagged:
+            if _item_option_id(it) == hypothesis_id:
+                return it
+        return None
+    return items[0] if items else None
+
+
 def build_comparison_table(
     hypotheses: list[ValidatedHypothesis],
     ledger: EvidenceLedger,
@@ -179,7 +206,9 @@ def build_comparison_table(
         weights_reviewed_by.strip() and not weights_reviewed_by.strip().upper().startswith("TODO")
     )
     qual_map = qualitative_cells or {}
-    ledger_by_source = {it.source_id: it for it in ledger.items()}
+    ledger_by_source: dict[str, list[EvidenceLedgerItem]] = {}
+    for it in ledger.items():
+        ledger_by_source.setdefault(it.source_id, []).append(it)
 
     rows: list[OptionComparisonRow] = []
     for hyp in hypotheses:
@@ -212,7 +241,9 @@ def build_comparison_table(
                     )
                 continue
 
-            item = ledger_by_source.get(c_spec.source_id)
+            item = _select_item_for_option(
+                ledger_by_source.get(c_spec.source_id, []), hyp.hypothesis_id
+            )
             if item is None:
                 row_cells[c_spec.id] = ComparisonCell(
                     criterion_id=c_spec.id,

@@ -94,10 +94,11 @@ def compare_actual_vs_predicted(
 
 
 def intersect_most_restrictive_acl_tags(acl_lists: list[list[str]]) -> list[str]:
-    """Return the intersection of ACL role lists (most restrictive wins; always preserves `role:admin`)."""
+    """Return the intersection of ACL role lists (most restrictive wins; always preserves
+    `role:admin` and `role:knowledge_steward`, who stewards the written-back lesson)."""
     non_empty = [set(lst) for lst in acl_lists if lst]
     if not non_empty:
-        return ["role:approver", "role:admin"]
+        return ["role:approver", "role:knowledge_steward", "role:admin"]
     common = set.intersection(*non_empty)
-    common.add("role:admin")
+    common.update({"role:admin", "role:knowledge_steward"})
     return sorted(common)

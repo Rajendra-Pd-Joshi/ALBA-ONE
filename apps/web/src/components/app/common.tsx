@@ -47,12 +47,26 @@ export function Badge({ children, tone = "neutral" }: { children: React.ReactNod
   return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${cls}`}>{children}</span>;
 }
 
-export function Card({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
+export function Card({ title, children, id, testId }: { title: string; children: React.ReactNode; id?: string; testId?: string }) {
   return (
-    <section id={id} className="rounded-lg border border-line bg-card p-5 shadow-card sm:p-6">
+    <section id={id} data-testid={testId} className="rounded-lg border border-line bg-card p-5 shadow-card sm:p-6">
       <h2 className="mb-4 font-display text-lg font-semibold tracking-tight text-ink">{title}</h2>
       {children}
     </section>
+  );
+}
+
+/**
+ * Polite, non-error explanation shown when the signed-in role cannot use
+ * a control. Role limits are expected (e.g. a knowledge steward browsing
+ * the workspace), so they are never rendered as a red 403 error.
+ */
+export function RoleNote({ children, id, testId }: { children: React.ReactNode; id?: string; testId?: string }) {
+  return (
+    <p id={id} data-testid={testId} role="note"
+      className="rounded-lg border border-line bg-hoverbg px-3 py-2 text-sm leading-relaxed text-muted">
+      {children}
+    </p>
   );
 }
 

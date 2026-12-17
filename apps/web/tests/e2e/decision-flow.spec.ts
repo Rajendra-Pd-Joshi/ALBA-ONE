@@ -105,3 +105,26 @@ test("unauthenticated proxy and pages require sign-in", async ({ page, request }
   await page.goto("/en");
   await expect(page.getByText(/Sign in to use/)).toBeVisible();
 });
+
+test("steward: polite read-only composer, no 403, role-gated quality sections hidden", async ({ page }) => {
+  await devLogin(page, "en", "steward-polish", "knowledge_steward");
+  // Workspace: composer disabled with a role note, never a red 403 banner.
+  await expect(page.getByTestId("composer-role-note")).toBeVisible();
+  await expect(page.locator("#question")).toBeDisabled();
+  await expect(page.getByText("Your role cannot do this (403).")).toHaveCount(0);
+  // Sidebar identity is not truncated away; DEV AUTH is a small badge.
+  await expect(page.getByTestId("session-badge")).toContainText("steward-polish");
+  await expect(page.getByTestId("dev-auth-badge")).toBeVisible();
+  // Quality: structured/grouped views; MCP catalogue + evals hidden for steward.
+  await page.goto("/en/quality");
+  await expect(page.getByTestId("guardrail-events")).toBeVisible();
+  await expect(page.getByTestId("tools-catalogue")).toHaveCount(0);
+  await expect(page.getByTestId("eval-reports")).toHaveCount(0);
+  await expect(page.getByText("Your role cannot do this (403).")).toHaveCount(0);
+  // Knowledge: structured status + ontology relations, no raw JSON dump.
+  await page.goto("/en/knowledge");
+  await expect(page.getByTestId("kb-status")).toBeVisible();
+  await expect(page.getByTestId("ontology")).toBeVisible();
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations).toEqual([]);
+});

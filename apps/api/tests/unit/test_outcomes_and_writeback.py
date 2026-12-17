@@ -74,8 +74,12 @@ class TestOutcomesAndWriteBack(unittest.TestCase):
         self.assertEqual(comp["delta_from_base"], 7050.0)
         self.assertEqual(comp["pct_delta_from_base"], 5.0)
         self.assertTrue(comp["within_low_high_range"])
-        # Most restrictive ACL intersection of the two lists is ["role:admin", "role:approver"]
-        self.assertEqual(out["proposed_lesson"]["source_acl_tags"], ["role:admin", "role:approver"])
+        # Most restrictive ACL intersection, always preserving admin +
+        # knowledge_steward (steward must retain read on the lesson).
+        self.assertEqual(
+            out["proposed_lesson"]["source_acl_tags"],
+            ["role:admin", "role:approver", "role:knowledge_steward"],
+        )
 
     def test_steward_role_and_same_person_rule_and_pii_scrub_and_pinecone_no_text(self) -> None:
         svc = OutcomeAndWriteBackService(min_outcomes_for_stats=3)

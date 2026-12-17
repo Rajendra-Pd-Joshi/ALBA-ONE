@@ -6,10 +6,12 @@ import {
   kbIngest, kbSearch, kbStatus, listDecisions, listOutcomes, memoryItems, metricsOps, metricsQuality,
   metricsSummary, outcomeStats, submitStewardWriteBack, toolsCatalogue,
 } from "@/lib/api/api";
-import type { LanguageCode } from "@/lib/api/types";
+import type { KBEntity, LanguageCode } from "@/lib/api/types";
 import { DecisionDetail } from "./DecisionDetail";
 import { IconMic, IconPaperclip, IconSend } from "./icons";
-import { Badge, btnCls, btnGhostCls, Card, Empty, ErrorBox, hasPerm, inputCls, Json, Loading, SignInGate, useAsync, useSession } from "./common";
+import { Badge, btnCls, btnGhostCls, Card, Empty, ErrorBox, hasPerm, inputCls, Loading, RoleNote, SignInGate, useAsync, useSession } from "./common";
+import { CountTable, DefinitionGrid, GuardrailEventsView, StructuredData } from "./structured";
+import { asRecord, isRecord } from "@/lib/structured-data";
 
 function Shell({ title, hint, children, narrow = false }: { title: string; hint?: string; children: React.ReactNode; narrow?: boolean }) {
   return (
@@ -52,19 +54,26 @@ export function WorkspaceClient() {
         <>
           <ErrorBox error={error ?? list.error} />
           <section id="new-decision" aria-label={t("createDecision")} className="rounded-xl border border-line-strong bg-card p-3 shadow-composer">
-            {!canCreate && <p className="mb-2 px-2 text-sm text-error">{t("forbidden")}</p>}
+            {!canCreate && (
+              <div className="mb-2">
+                <RoleNote id="composer-role-note" testId="composer-role-note">
+                  {t("composerReadOnly", { role: session.role ?? "" })}
+                </RoleNote>
+              </div>
+            )}
             <label className="sr-only" htmlFor="question">{t("question")}</label>
             <textarea id="question" rows={3} value={question} onChange={(e) => setQuestion(e.target.value)}
-              placeholder={t("askPlaceholder")}
-              className="w-full resize-none bg-transparent px-2 py-1.5 text-base leading-relaxed text-ink outline-none placeholder:text-faint" />
+              placeholder={t("askPlaceholder")} disabled={!canCreate}
+              aria-describedby={!canCreate ? "composer-role-note" : undefined}
+              className="w-full resize-none bg-transparent px-2 py-1.5 text-base leading-relaxed text-ink outline-none placeholder:text-faint disabled:cursor-not-allowed disabled:opacity-60" />
             <div className="flex flex-wrap items-center gap-2 px-1 pt-1">
               <button type="button" disabled title={t("attachUnavailable")} aria-label={t("attachUnavailable")}
                 className="flex h-9 w-9 items-center justify-center rounded-full text-muted opacity-50">
                 <IconPaperclip className="h-5 w-5" />
               </button>
               <label className="sr-only" htmlFor="workflow">{t("workflow")}</label>
-              <select id="workflow" value={workflow} onChange={(e) => setWorkflow(e.target.value)}
-                className="min-h-9 max-w-[220px] rounded-full border border-line bg-hoverbg px-3 py-1.5 text-sm font-medium text-ink">
+              <select id="workflow" value={workflow} onChange={(e) => setWorkflow(e.target.value)} disabled={!canCreate}
+                className="min-h-9 max-w-[220px] rounded-full border border-line bg-hoverbg px-3 py-1.5 text-sm font-medium text-ink disabled:cursor-not-allowed disabled:opacity-60">
                 <option value="delivery_planning">{t("workflowDelivery")}</option>
                 <option value="vessel_allocation">{t("workflowVessel")}</option>
                 <option value="staffing">{t("workflowStaffing")}</option>
@@ -84,7 +93,7 @@ export function WorkspaceClient() {
             </div>
           </section>
           <div className="flex flex-wrap gap-2">
-            {([[t("suggestionDelivery"), "delivery_planning"], [t("suggestionVessel"), "vessel_allocation"], [t("suggestionStaffing"), "staffing"]] as const).map(([label, wf]) => (
+            {canCreate && ([[t("suggestionDelivery"), "delivery_planning"], [t("suggestionVessel"), "vessel_allocation"], [t("suggestionStaffing"), "staffing"]] as const).map(([label, wf]) => (
               <button key={wf} type="button" onClick={() => { setQuestion(label); setWorkflow(wf); }}
                 className="rounded-full border border-line bg-card px-3.5 py-2 text-sm text-muted shadow-card hover:bg-hoverbg hover:text-ink">{label}</button>
             ))}
@@ -136,6 +145,129 @@ export function ApprovalsClient() {
   );
 }
 
+/** KB status as stat tiles + counted table + provenance grid (no raw JSON). */
+function KbStatusView({ data }: { data: Record<string, unknown> | null }) {
+  const t = useTranslations("app");
+  if (!data || Object.keys(data).length === 0) return <Empty />;
+  const provenance = asRecord(data.provenance);
+  const tile = (label: string, value: unknown) => (
+    <div className="rounded-lg border border-line bg-card p-4">
+      <div className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</div>
+      <div className="mt-1 font-display text-2xl font-bold tabular-nums">
+        {value === undefined || value === null ? "—" : String(value)}
+      </div>
+    </div>
+  );
+  return (
+    <div className="space-y-5" data-testid="kb-status">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {tile(t("totalDocuments"), data.total_documents)}
+        {tile(t("totalChunks"), data.total_chunks)}
+        {tile(t("chunkingStrategy"), data.chunking_strategy)}
+        {tile(t("storage"), data.storage)}
+      </div>
+      {isRecord(data.chunks_by_entity_type) && Object.keys(data.chunks_by_entity_type).length > 0 && (
+        <div>
+          <h3 className="mb-2 text-sm font-semibold">{t("chunksByEntityType")}</h3>
+          <CountTable value={data.chunks_by_entity_type} nameLabel={t("entityType")} />
+        </div>
+      )}
+      {Object.keys(provenance).length > 0 && (
+        <div>
+          <h3 className="mb-2 text-sm font-semibold">{t("provenance")}</h3>
+          <DefinitionGrid value={provenance} />
+        </div>
+      )}
+      <DefinitionGrid value={data}
+        omit={["total_documents", "total_chunks", "chunking_strategy", "storage", "chunks_by_entity_type", "provenance"]} />
+    </div>
+  );
+}
+
+/** One ontology entity as a structured detail panel (no raw JSON). */
+function OntologyEntityDetail({ entity, locale }: { entity: KBEntity; locale: LanguageCode }) {
+  const t = useTranslations("app");
+  const label = locale === "ja" ? entity.label_ja || entity.entity_type : entity.label_en || entity.entity_type;
+  return (
+    <div className="rounded-lg border border-line bg-hoverbg/50 p-4" data-testid="ontology-entity-detail">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="font-display text-base font-semibold">{label}</h3>
+        <Badge>{entity.entity_type}</Badge>
+        <Badge tone={entity.is_synthetic ? "tertiary" : "secondary"}>
+          {entity.is_synthetic ? t("synthetic") : t("realData")}
+        </Badge>
+      </div>
+      <div className="mt-3">
+        <DefinitionGrid
+          value={{
+            [t("source")]: entity.source_table || entity.source_view,
+            [t("primaryKey")]: entity.primary_key,
+            [t("authorityRole")]: entity.authority_role,
+          }} />
+      </div>
+      {(entity.attributes ?? []).length > 0 && (
+        <div className="mt-3">
+          <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">{t("attributes")}</h4>
+          <span className="flex flex-wrap gap-1.5">
+            {entity.attributes!.map((a) => <Badge key={a}>{a}</Badge>)}
+          </span>
+        </div>
+      )}
+      {(entity.acl_tags ?? []).length > 0 && (
+        <div className="mt-3">
+          <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">{t("aclTags")}</h4>
+          <span className="flex flex-wrap gap-1.5">
+            {entity.acl_tags!.map((a) => <Badge key={a}>{a}</Badge>)}
+          </span>
+        </div>
+      )}
+      {entity.decision_fields && Object.keys(entity.decision_fields).length > 0 && (
+        <div className="mt-3"><StructuredData value={entity.decision_fields} /></div>
+      )}
+    </div>
+  );
+}
+
+/** Ontology relations as a structured list: from → to, description, join. */
+function OntologyRelationsView({ relations, locale }: {
+  relations: Array<Record<string, unknown>>;
+  locale: LanguageCode;
+}) {
+  const t = useTranslations("app");
+  if (relations.length === 0) return null;
+  return (
+    <div className="mt-5" data-testid="ontology-relations">
+      <h3 className="mb-2 text-sm font-semibold">{t("relations")} ({relations.length})</h3>
+      <ul className="divide-y divide-line">
+        {relations.map((r, i) => {
+          const description = locale === "ja"
+            ? String(r.description_ja ?? r.description_en ?? "")
+            : String(r.description_en ?? r.description_ja ?? "");
+          return (
+            <li key={String(r.name ?? i)} className="py-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono font-semibold">{String(r.name ?? "")}</span>
+                <Badge tone={r.is_synthetic ? "tertiary" : "secondary"}>
+                  {r.is_synthetic ? t("synthetic") : t("realData")}
+                </Badge>
+              </div>
+              <p className="mt-1 font-mono text-xs text-muted">
+                {String(r.from_entity ?? "")} <span aria-hidden="true">→</span> {String(r.to_entity ?? "")}
+              </p>
+              {description && <p className="mt-1 leading-relaxed text-ink">{description}</p>}
+              {Boolean(r.join_condition) && (
+                <p className="mt-1 break-all font-mono text-xs text-muted">
+                  {t("joinCondition")}: {String(r.join_condition)}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 export function KnowledgeClient() {
   const t = useTranslations("app");
   const locale = useLocale() as LanguageCode;
@@ -146,7 +278,7 @@ export function KnowledgeClient() {
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [entityType, setEntityType] = useState("company");
-  const [selectedEntity, setSelectedEntity] = useState<Record<string, unknown> | null>(null);
+  const [selectedEntity, setSelectedEntity] = useState<KBEntity | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
   const status = useAsync(() => (session?.authenticated ? kbStatus() : Promise.resolve({})), [session?.authenticated]);
@@ -176,7 +308,7 @@ export function KnowledgeClient() {
       {session?.authenticated && <>
         <ErrorBox error={error ?? status.error ?? docs.error ?? entities.error} />
         {notice && <p role="status" className="rounded-lg border border-success bg-success-bg p-3 text-sm text-success">✓ {notice}</p>}
-        <Card title={t("kbStatus")}>{status.loading ? <Loading /> : <Json value={status.data} />}</Card>
+        <Card title={t("kbStatus")}>{status.loading ? <Loading /> : <KbStatusView data={status.data} />}</Card>
         <Card title={t("search")}>
           <label className="text-sm font-semibold" htmlFor="kb-query">{t("searchQuery")}</label>
           <input id="kb-query" className={inputCls} value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -197,13 +329,13 @@ export function KnowledgeClient() {
           </div>}
         </Card>
         <Card title={t("ingest")}>
-          {!canWrite && <p className="mb-3 text-sm text-error">{t("forbidden")}</p>}
+          {!canWrite && <div className="mb-3"><RoleNote testId="ingest-role-note">{t("ingestReadOnly", { role: session.role ?? "" })}</RoleNote></div>}
           <label className="text-sm font-semibold" htmlFor="doc-title">{t("title")}</label>
-          <input id="doc-title" className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input id="doc-title" className={inputCls} value={title} disabled={!canWrite} onChange={(e) => setTitle(e.target.value)} />
           <label className="mt-3 block text-sm font-semibold" htmlFor="doc-entity">{t("entityType")}</label>
-          <input id="doc-entity" className={`${inputCls} max-w-xs`} value={entityType} onChange={(e) => setEntityType(e.target.value)} />
+          <input id="doc-entity" className={`${inputCls} max-w-xs`} value={entityType} disabled={!canWrite} onChange={(e) => setEntityType(e.target.value)} />
           <label className="mt-3 block text-sm font-semibold" htmlFor="doc-text">{t("text")}</label>
-          <textarea id="doc-text" className={inputCls} rows={5} value={text} onChange={(e) => setText(e.target.value)} />
+          <textarea id="doc-text" className={inputCls} rows={5} value={text} disabled={!canWrite} onChange={(e) => setText(e.target.value)} />
           <button className={`${btnCls} mt-4`} disabled={!canWrite || !title.trim() || !text.trim()} onClick={ingest}>{t("ingest")}</button>
         </Card>
         <Card title={t("documents")}>
@@ -217,14 +349,32 @@ export function KnowledgeClient() {
               </li>))}</ul>
           )}
         </Card>
-        <Card title={t("entities")}>
-          {entities.loading ? <Loading /> : !entities.data?.entities.length ? <Empty /> : (
-            <ul className="flex flex-wrap gap-2">{entities.data.entities.map((e) => (
-              <li key={e.entity_type}><button className={btnGhostCls} onClick={() => setSelectedEntity(e as Record<string, unknown>)}>{locale === "ja" ? e.label_ja || e.entity_type : e.label_en || e.entity_type}</button></li>
-            ))}</ul>
-          )}
-          {selectedEntity && <div className="mt-4"><Json value={selectedEntity} /></div>}
-          {(entities.data?.relations ?? []).length > 0 && <div className="mt-4"><Json value={entities.data?.relations} /></div>}
+        <Card title={t("entities")} testId="ontology">
+          {entities.loading ? <Loading /> : <>
+            {!entities.data?.entities.length ? <Empty /> : (
+              <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{entities.data.entities.map((e) => {
+                const label = locale === "ja" ? e.label_ja || e.entity_type : e.label_en || e.entity_type;
+                const selected = selectedEntity?.entity_type === e.entity_type;
+                return (
+                  <li key={e.entity_type}>
+                    <button type="button" aria-pressed={selected}
+                      onClick={() => setSelectedEntity(selected ? null : e)}
+                      className={`w-full rounded-lg border p-3 text-left shadow-card hover:bg-hoverbg ${selected ? "border-brand bg-hoverbg" : "border-line bg-card"}`}>
+                      <span className="block truncate text-sm font-semibold" title={label}>{label}</span>
+                      <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <Badge>{e.entity_type}</Badge>
+                        <Badge tone={e.is_synthetic ? "tertiary" : "secondary"}>
+                          {e.is_synthetic ? t("synthetic") : t("realData")}
+                        </Badge>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}</ul>
+            )}
+            {selectedEntity && <div className="mt-4"><OntologyEntityDetail entity={selectedEntity} locale={locale} /></div>}
+            <OntologyRelationsView relations={entities.data?.relations ?? []} locale={locale} />
+          </>}
         </Card>
       </>}
     </Shell>
@@ -263,7 +413,7 @@ export function OutcomesClient() {
       {session?.authenticated && <>
         <ErrorBox error={error ?? list.error} />
         {notice && <p role="status" className="rounded-lg border border-success bg-success-bg p-3 text-sm text-success">✓ {notice}</p>}
-        <Card title={t("qualitySummary")}><Json value={stats.data} /></Card>
+        <Card title={t("qualitySummary")}>{stats.loading ? <Loading /> : <StructuredData value={stats.data} />}</Card>
         <Card title={t("outcomes")}>
           {list.loading ? <Loading /> : !list.data?.items.length ? <Empty /> : (
             <ul className="divide-y divide-line">{list.data.items.map((o) => (
@@ -278,8 +428,8 @@ export function OutcomesClient() {
           <Card title={t("writeBack")} id="outcome-stage2-heading">
             <h3 id="outcome-stage1-heading" className="font-bold">{t("outcome")}: {outcome.outcome_id}</h3>
             <p className="mt-2 text-sm">{outcome.variance_reason}</p>
-            <Json value={{ actual_kpis: outcome.actual_kpis, actual_vs_predicted: outcome.actual_vs_predicted, hypothesis_outcomes: outcome.hypothesis_outcomes }} />
-            {!canWriteback && <p className="mt-3 text-sm text-error">{t("forbidden")}</p>}
+            <div className="mt-3"><StructuredData value={{ actual_kpis: outcome.actual_kpis, actual_vs_predicted: outcome.actual_vs_predicted, hypothesis_outcomes: outcome.hypothesis_outcomes }} /></div>
+            {!canWriteback && <div className="mt-3"><RoleNote>{t("writeBackReadOnly", { role: session.role ?? "" })}</RoleNote></div>}
             <label className="mt-4 block text-sm font-semibold" htmlFor="lesson-ja">{t("lessonJa")}</label>
             <textarea id="lesson-ja" className={inputCls} rows={3} value={lessonJa} onChange={(e) => setLessonJa(e.target.value)} />
             <label className="mt-3 block text-sm font-semibold" htmlFor="lesson-en">{t("lessonEn")}</label>
@@ -303,21 +453,128 @@ export function OutcomesClient() {
   );
 }
 
+/** Guardrail counts by layer as a layer × action matrix table. */
+function GuardrailByLayerView({ value }: { value: unknown }) {
+  const t = useTranslations("app");
+  const byLayer = asRecord(value);
+  const layers = Object.keys(byLayer).sort();
+  if (layers.length === 0) return <Empty />;
+  const actions = [...new Set(layers.flatMap((l) => Object.keys(asRecord(byLayer[l]))))].sort(
+    (a, b) => (a === "pass" ? 1 : 0) - (b === "pass" ? 1 : 0) || a.localeCompare(b),
+  );
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[320px] text-sm">
+        <thead>
+          <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+            <th scope="col" className="py-2 pr-4 font-semibold">{t("layer")}</th>
+            {actions.map((a) => (
+              <th key={a} scope="col" className="py-2 pr-4 text-right font-semibold">{a}</th>
+            ))}
+            <th scope="col" className="py-2 text-right font-semibold">{t("count")}</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {layers.map((layer) => {
+            const row = asRecord(byLayer[layer]);
+            const total = actions.reduce((sum, a) => sum + (typeof row[a] === "number" ? row[a] : 0), 0);
+            return (
+              <tr key={layer}>
+                <td className="py-2 pr-4 font-mono text-xs">{layer}</td>
+                {actions.map((a) => (
+                  <td key={a} className={`py-2 pr-4 text-right tabular-nums ${a !== "pass" && row[a] ? "font-bold text-warning" : ""}`}>
+                    {typeof row[a] === "number" ? row[a] : "—"}
+                  </td>
+                ))}
+                <td className="py-2 text-right font-semibold tabular-nums">{total}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Stage summary groups as a table (stage, calls, latency, tokens, cost…). */
+function StageSummaryView({ data }: { data: Record<string, unknown> | null }) {
+  const t = useTranslations("app");
+  if (!data || Object.keys(data).length === 0) return <Empty />;
+  const summary = asRecord(data.summary);
+  const groups = asRecord(summary.groups);
+  const stages = Object.keys(groups).sort();
+  const telemetry = asRecord(data.telemetry_health);
+  return (
+    <div className="space-y-5" data-testid="stage-summary">
+      <DefinitionGrid value={summary} omit={["groups"]} />
+      {stages.length === 0 ? <Empty /> : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-sm">
+            <thead>
+              <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+                {[t("stage"), t("count"), t("latency"), t("cost"), t("errors")].map((h, i) => (
+                  <th key={h} scope="col" className={`py-2 pr-4 font-semibold ${i > 0 ? "text-right" : ""}`}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {stages.map((stage) => {
+                const g = asRecord(groups[stage]);
+                const latency = asRecord(g.latency);
+                return (
+                  <tr key={stage}>
+                    <td className="break-all py-2 pr-4 font-mono text-xs">{stage}</td>
+                    <td className="py-2 pr-4 text-right tabular-nums">{String(g.call_count ?? "—")}</td>
+                    <td className="py-2 pr-4 text-right tabular-nums">
+                      {latency.p95_ms === null || latency.p95_ms === undefined ? "—" : String(latency.p95_ms)}
+                    </td>
+                    <td className="py-2 pr-4 text-right tabular-nums">{String(g.cost_usd ?? "—")}</td>
+                    <td className="py-2 text-right tabular-nums">{String(g.error_count ?? "—")}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {stages.map((stage) => (
+        <details key={stage} className="rounded-lg border border-line bg-card px-3 py-2">
+          <summary className="cursor-pointer text-sm font-medium">{stage}</summary>
+          <div className="mt-3"><StructuredData value={groups[stage]} /></div>
+        </details>
+      ))}
+      {Object.keys(telemetry).length > 0 && (
+        <div>
+          <h3 className="mb-2 text-sm font-semibold">{t("telemetryHealth")}</h3>
+          <CountTable value={telemetry} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function QualityClient() {
   const t = useTranslations("app");
+  const locale = useLocale() as LanguageCode;
   const { session } = useSession();
+  // Role/permissions come from /me via the session route; sections the role
+  // cannot access are hidden entirely instead of showing a 403 notice, and
+  // their endpoints are never called.
+  const canTools = hasPerm(session, "tools:invoke_readonly");
+  const canEvals = hasPerm(session, "evals:run");
   const ops = useAsync(() => (session?.authenticated ? metricsOps() : Promise.resolve({})), [session?.authenticated]);
   const quality = useAsync(() => (session?.authenticated ? metricsQuality() : Promise.resolve({})), [session?.authenticated]);
   const summary = useAsync(() => (session?.authenticated ? metricsSummary() : Promise.resolve({})), [session?.authenticated]);
-  const tools = useAsync(() => (session?.authenticated && hasPerm(session, "tools:invoke_readonly") ? toolsCatalogue() : Promise.resolve(null)), [session?.authenticated, session?.role]);
-  const evals = useAsync(() => (session?.authenticated && hasPerm(session, "evals:run") ? evalReports() : Promise.resolve(null)), [session?.authenticated, session?.role]);
+  const tools = useAsync(() => (session?.authenticated && canTools ? toolsCatalogue() : Promise.resolve(null)), [session?.authenticated, canTools]);
+  const evals = useAsync(() => (session?.authenticated && canEvals ? evalReports() : Promise.resolve(null)), [session?.authenticated, canEvals]);
   const events = useAsync(() => (session?.authenticated ? guardrailEvents() : Promise.resolve({ items: [] })), [session?.authenticated]);
-  const o = ((ops.data as Record<string, unknown> | null)?.ops ?? {}) as Record<string, unknown>;
-  const latency = (o.latency ?? {}) as Record<string, unknown>;
-  const q = (quality.data ?? {}) as Record<string, unknown>;
+  const opsData = asRecord(ops.data);
+  const o = asRecord(opsData.ops);
+  const latency = asRecord(o.latency);
+  const q = asRecord(quality.data);
   const stat = (label: string, value: unknown) => (
     <div className="rounded-lg border border-line bg-card p-4"><div className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</div>
-    <div className="mt-1 font-display text-2xl font-bold tabular-nums">{value === undefined || value === null ? "-" : String(value)}</div></div>
+    <div className="mt-1 font-display text-2xl font-bold tabular-nums">{value === undefined || value === null ? "—" : String(value)}</div></div>
   );
   return (
     <Shell title={t("quality")} hint={t("qualityHint")}>
@@ -328,37 +585,112 @@ export function QualityClient() {
           {stat(t("cost"), o.cost_usd)}{stat(t("latency"), latency.p95_ms)}{stat(t("errorRate"), o.error_rate)}{stat(t("blocked"), q.guardrail_blocked_total)}
           {stat(t("cache"), o.cache_hit_ratio)}{stat(t("outcomesCount"), q.reviewed_outcomes)}{stat(t("lessons"), q.lessons_active)}{stat(t("memoryItems"), q.memory_items)}
         </div>
-        <Card title={t("ops")}><Json value={ops.data} /></Card>
-        <Card title={t("qualitySummary")}><Json value={quality.data} /></Card>
-        <Card title={t("guardrailEvents")}>
-          {!events.data?.items.length ? <Empty /> : <ul className="space-y-1 font-mono text-xs">{events.data.items.slice(0, 100).map((g, i) => (
-            <li key={i}>{String(g.layer ?? "")} · {String(g.action ?? "")} · {String(g.policy ?? "")} · {String(g.decision_id ?? "")}</li>))}</ul>}
+        <Card title={t("ops")} testId="ops-summary">
+          {ops.loading ? <Loading /> : (
+            <div className="space-y-5">
+              <DefinitionGrid value={opsData} omit={["ops", "telemetry_health"]}
+                labels={{ memory_mode: t("memoryMode"), tenant_id: t("tenant") }} />
+              <StructuredData value={o} omit={["tenant_id"]} />
+              {isRecord(opsData.telemetry_health) && (
+                <div>
+                  <h3 className="mb-2 text-sm font-semibold">{t("telemetryHealth")}</h3>
+                  <CountTable value={opsData.telemetry_health} />
+                </div>
+              )}
+            </div>
+          )}
         </Card>
-        <Card title={t("tools")}>
-          {!tools.data ? <Empty text={t("forbidden")} /> : <>
-            <p className="text-sm font-semibold">{tools.data.server_count} {t("servers")} · {tools.data.tool_count} {t("toolsCount")}</p>
-            <ul className="mt-3 grid gap-2 md:grid-cols-2">{tools.data.servers.map((s, i) => (
-              <li key={i} className="rounded-lg border border-line bg-card p-3 text-sm shadow-card">
-                <span className="font-mono font-semibold">{String(s.name ?? s.server_name ?? "")}</span>
-                <span className="text-muted"> · {String(s.profile ?? "")} · {String(s.port ?? "")}</span>
-              </li>))}</ul>
-          </>}
+        <Card title={t("qualitySummary")} testId="quality-summary">
+          {quality.loading ? <Loading /> : (
+            <div className="space-y-5">
+              <DefinitionGrid value={q}
+                omit={["guardrail_events_by_layer", "memory_by_provider"]}
+                labels={{
+                  tenant_id: t("tenant"), guardrail_blocked_total: t("blocked"),
+                  reviewed_outcomes: t("outcomesCount"), lessons_total: t("lessonsTotal"),
+                  lessons_active: t("lessons"), memory_items: t("memoryItems"),
+                }} />
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">{t("qualityByLayer")}</h3>
+                <GuardrailByLayerView value={q.guardrail_events_by_layer} />
+              </div>
+              {isRecord(q.memory_by_provider) && Object.keys(q.memory_by_provider).length > 0 && (
+                <div>
+                  <h3 className="mb-2 text-sm font-semibold">{t("memoryByProvider")}</h3>
+                  <CountTable value={q.memory_by_provider} />
+                </div>
+              )}
+            </div>
+          )}
         </Card>
-        <Card title={t("evals")}>
-          <p className="mb-3 text-sm text-muted">{t("evalsPending")}</p>
-          {!evals.data ? <Empty text={t("forbidden")} /> : <>
-            <p className="text-sm font-semibold">{evals.data.report_count} reports</p>
-            <ul className="mt-3 space-y-2">
-              {(evals.data.summary ?? []).map((r, i) => (
-                <li key={i} className="rounded-lg border border-line bg-card p-3 text-sm shadow-card">
-                  <span className="font-mono font-semibold">{String(r.suite ?? r.filename ?? "")}</span>
-                  <span className="text-muted"> · {String(r.generated_at_utc ?? "")} · git {String(r.git_head ?? "")}</span>
-                  <div className="mt-1 font-mono text-xs">{JSON.stringify(r.metrics ?? {})}{r.statement ? ` · ${String(r.statement)}` : ""}</div>
-                </li>))}
-            </ul>
-          </>}
+        <Card title={t("guardrailEvents")} testId="guardrail-events">
+          {events.loading ? <Loading /> : <GuardrailEventsView items={events.data?.items ?? []} />}
         </Card>
-        <Card title="Stage summary"><Json value={summary.data} /></Card>
+        {canTools && (
+          <Card title={t("tools")} testId="tools-catalogue">
+            {tools.loading ? <Loading /> : !tools.data ? <Empty text={t("sectionUnavailable")} /> : <>
+              <p className="text-sm font-semibold">{tools.data.server_count} {t("servers")} · {tools.data.tool_count} {t("toolsCount")}</p>
+              <ul className="mt-3 grid gap-2 md:grid-cols-2">{tools.data.servers.map((s, i) => {
+                const purpose = locale === "ja"
+                  ? String(s.purpose_ja ?? s.purpose_en ?? "")
+                  : String(s.purpose_en ?? s.purpose_ja ?? "");
+                return (
+                  <li key={i} className="rounded-lg border border-line bg-card p-3 text-sm shadow-card">
+                    <span className="font-mono font-semibold">{String(s.name ?? s.server_name ?? "")}</span>
+                    <span className="text-muted"> · {String(s.profile ?? "")} · {String(s.port ?? "")}</span>
+                    {purpose && <p className="mt-1 leading-relaxed text-muted">{purpose}</p>}
+                  </li>
+                );
+              })}</ul>
+              {(tools.data.tools ?? []).length > 0 && (
+                <details className="mt-4 rounded-lg border border-line bg-card px-3 py-2">
+                  <summary className="cursor-pointer text-sm font-medium">
+                    {t("toolsCount")} ({tools.data.tools.length})
+                  </summary>
+                  <ul className="mt-3 divide-y divide-line">
+                    {tools.data.tools.map((tool, i) => (
+                      <li key={i} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                        <span className="break-all font-mono text-xs font-semibold">
+                          {String(tool.name ?? tool.tool_name ?? "")}
+                        </span>
+                        {Boolean(tool.server ?? tool.server_name) && (
+                          <span className="font-mono text-xs text-muted">{String(tool.server ?? tool.server_name)}</span>
+                        )}
+                        {Boolean(tool.class ?? tool.tool_class) && (
+                          <Badge>{String(tool.class ?? tool.tool_class)}</Badge>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </>}
+          </Card>
+        )}
+        {canEvals && (
+          <Card title={t("evals")} testId="eval-reports">
+            <p className="mb-3 text-sm text-muted">{t("evalsPending")}</p>
+            {evals.loading ? <Loading /> : !evals.data ? <Empty text={t("sectionUnavailable")} /> : <>
+              <p className="text-sm font-semibold">{t("reportsTotal", { count: evals.data.report_count })}</p>
+              {(evals.data.summary ?? []).length === 0 ? <div className="mt-3"><Empty /></div> : (
+                <ul className="mt-3 space-y-2">
+                  {(evals.data.summary ?? []).map((r, i) => (
+                    <li key={i} className="rounded-lg border border-line bg-card p-3 text-sm shadow-card">
+                      <span className="font-mono font-semibold">{String(r.suite ?? r.filename ?? "")}</span>
+                      <span className="text-muted"> · {String(r.generated_at_utc ?? "")} · git {String(r.git_head ?? "")}</span>
+                      {isRecord(r.metrics) && Object.keys(r.metrics).length > 0 && (
+                        <div className="mt-2"><StructuredData value={r.metrics} /></div>
+                      )}
+                      {Boolean(r.statement) && <p className="mt-2 leading-relaxed text-muted">{String(r.statement)}</p>}
+                    </li>))}
+                </ul>
+              )}
+            </>}
+          </Card>
+        )}
+        <Card title={t("stageSummary")}>
+          {summary.loading ? <Loading /> : <StageSummaryView data={summary.data} />}
+        </Card>
       </>}
     </Shell>
   );
@@ -391,7 +723,10 @@ export function LoginClient({ devAuth, mock }: { devAuth: boolean; mock: boolean
       </Card>
       {devAuth && (
         <Card title={t("devSignIn")}>
-          <p role="status" className="mb-4 rounded-lg border border-error bg-error-bg p-3 text-sm text-error">{t("devAuth")}</p>
+          <p role="status" className="mb-4 rounded-lg border border-line bg-hoverbg px-3 py-2 text-xs leading-relaxed text-muted">
+            <span className="mr-2 inline-flex items-center rounded-full border border-line px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider">DEV AUTH</span>
+            {t("devAuth")}
+          </p>
           <label className="text-sm font-semibold" htmlFor="dev-user">{t("devUser")}</label>
           <input id="dev-user" className={inputCls} value={userId} onChange={(e) => setUserId(e.target.value)} />
           <label className="mt-3 block text-sm font-semibold" htmlFor="dev-tenant">{t("devTenant")}</label>

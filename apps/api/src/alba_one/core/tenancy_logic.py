@@ -72,6 +72,39 @@ ROLE_PERMISSIONS: dict[str, list[str]] = {
 }
 
 
+#: Roles that steward the tenant knowledge base itself (`kb:write` /
+#: `kb:writeback` / `kb:admin` in ROLE_PERMISSIONS). They can already ingest
+#: and delete any tenant document, so per-document ACL tags must not hide
+#: tenant documents from them — otherwise a steward sees an empty KB
+#: (seed/ontology ACL tags historically omitted `role:knowledge_steward`)
+#: while `kb/status` still counts the documents. Tenant isolation is
+#: enforced separately by every caller query; this only waives the
+#: per-document tag filter *within* the caller's tenant.
+KB_TENANT_WIDE_ROLES: frozenset[str] = frozenset({"knowledge_steward", "admin"})
+
+
+def kb_acl_visible(
+    acl_tags: list[str] | tuple[str, ...] | set[str] | None,
+    caller_role: str,
+    extra_acl_tags: list[str] | None = None,
+) -> bool:
+    """True when a KB document/chunk/entity is visible to `caller_role`.
+
+    Untagged items are tenant-visible; tagged items need a matching
+    `role:{caller_role}` (or caller-supplied extra) tag — except
+    `KB_TENANT_WIDE_ROLES`, which see every item in their tenant.
+    """
+    role = caller_role.strip().lower()
+    if role in KB_TENANT_WIDE_ROLES:
+        return True
+    tags = {str(t).strip() for t in (acl_tags or []) if str(t).strip()}
+    if not tags:
+        return True
+    allowed = {f"role:{role}"}
+    allowed.update(t.strip() for t in (extra_acl_tags or []) if t.strip())
+    return bool(tags & allowed)
+
+
 def decode_stub_jwt_claims(bearer_token: str) -> dict[str, Any]:
     """# STUB: Decode an unverified JWT payload ONLY when `AUTH_STUB_ENABLED=true` in dev/test."""
     token = bearer_token.strip()

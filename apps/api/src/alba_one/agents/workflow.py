@@ -121,11 +121,16 @@ class DecisionOSWorkflowService:
                 structured_data=item_dict.get("structured_data", {}),
             )
             if item_dict["source_type"] == "calculator_result":
-                fid = str(
-                    item_dict.get("structured_data", {}).get("formula_id") or item_dict["source_id"]
-                )
-                stored_calcs[fid] = item_dict.get("structured_data", {})
-                stored_calcs[item_dict["source_id"]] = item_dict.get("structured_data", {})
+                data = item_dict.get("structured_data", {})
+                fid = str(data.get("formula_id") or item_dict["source_id"])
+                option_id = data.get("option_id") or (data.get("inputs") or {}).get("option_id")
+                if option_id:
+                    stored_calcs[f"{fid}:{option_id}"] = data
+                    stored_calcs[f"{item_dict['source_id']}:{option_id}"] = data
+                    if option_id != "H1" and fid in stored_calcs:
+                        continue
+                stored_calcs[fid] = data
+                stored_calcs[item_dict["source_id"]] = data
 
         judge_rec = run_decision_judge(
             decision_id=decision_id,

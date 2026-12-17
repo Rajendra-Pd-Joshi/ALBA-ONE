@@ -763,7 +763,16 @@ def build_decision_graph(
         for item in state.get("ledger_items", []):
             if item.get("source_type") == "calculator_result":
                 data = dict(item.get("structured_data", {}))
-                stored_calcs[str(data.get("formula_id") or item["source_id"])] = data
+                formula_id = str(data.get("formula_id") or item["source_id"])
+                option_id = data.get("option_id") or (data.get("inputs") or {}).get("option_id")
+                if option_id:
+                    # Per-option runs stay addressable per option; the
+                    # legacy un-suffixed key keeps the leading option (H1).
+                    stored_calcs[f"{formula_id}:{option_id}"] = data
+                    stored_calcs[f"{item['source_id']}:{option_id}"] = data
+                    if option_id != "H1" and formula_id in stored_calcs:
+                        continue
+                stored_calcs[formula_id] = data
                 stored_calcs[str(item["source_id"])] = data
         hypotheses = _hypotheses_from_state(state)
         workflow = state.get("workflow", "delivery_planning")

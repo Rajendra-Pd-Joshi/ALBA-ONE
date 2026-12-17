@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+from alba_one.core.tenancy_logic import kb_acl_visible
 from alba_one.guardrails.bedrock import (
     BedrockRuntimePort,
     FakeBedrockClient,
@@ -40,8 +41,7 @@ def _local_chunk_check(
         )
 
     acls = set(chunk.get("acl_tags", []))
-    allowed_acl = {f"role:{ctx.role.strip().lower()}"}
-    if acls and not (acls & allowed_acl):
+    if not kb_acl_visible(sorted(acls), ctx.role):
         return build_guardrail_result(
             layer="retriever",
             raw_action="block",

@@ -502,8 +502,13 @@ class LiveDecisionLLMService:
                 "max_options": max_options,
                 "evidence_ledger": ledger.format_for_prompt(),
                 "instruction": (
-                    "Return hypotheses citing ONLY ev_NNN ids above, each with a verbatim "
-                    "quote or locator. Include exactly one baseline. Do not calculate."
+                    "Return hypotheses citing ONLY ev_NNN ids above. Each citation quote "
+                    "MUST be an exact substring copied character-for-character from that "
+                    "evidence line, at most 12 words; never paraphrase a quote. Put NO "
+                    "numbers at all in statement or rationale (numbers live in the "
+                    "deterministic comparison table). Include exactly one baseline "
+                    "(is_baseline=true). hypothesis_id values: H1, H2, BASELINE. "
+                    "depends_on_external must be false unless you cite an [EXTERNAL] item."
                 ),
             },
             ensure_ascii=False,
@@ -548,7 +553,12 @@ class LiveDecisionLLMService:
                 "issues": {hid: [i.to_dict() for i in iss] for hid, iss in failed.items()},
                 "valid_evidence_ids": [it.evidence_id for it in ledger.items()],
                 "evidence_ledger": ledger.format_for_prompt(),
-                "instruction": "Fix ONLY the failed hypotheses; cite only valid ev_NNN ids.",
+                "instruction": (
+                    "Fix ONLY the failed hypotheses. Each quote MUST be an exact "
+                    "substring (<=12 words) copied character-for-character from the "
+                    "cited evidence line. Remove ALL numbers from statement and "
+                    "rationale. Cite only valid ev_NNN ids."
+                ),
             },
             ensure_ascii=False,
             default=str,

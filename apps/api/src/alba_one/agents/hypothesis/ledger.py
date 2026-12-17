@@ -162,6 +162,8 @@ class EvidenceLedger:
             "external_result" if is_ext else ("calculator_result" if is_calc else "tool_result")
         )
         data: dict[str, Any] = dict(envelope.get("data", {}))
+        if arguments.get("option_id") and not data.get("option_id"):
+            data["option_id"] = str(arguments["option_id"])
         url: str | None = None
         if is_ext:
             url = data.get("source_url")

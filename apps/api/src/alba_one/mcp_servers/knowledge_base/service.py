@@ -14,6 +14,7 @@ import math
 from dataclasses import asdict
 from typing import Any
 
+from alba_one.core.tenancy_logic import kb_acl_visible
 from alba_one.kb.fts import score_fts_match
 from alba_one.kb.indexer import IndexingReport, KnowledgeBaseIndexer, build_default_demo_kb
 from alba_one.kb.ontology_logic import OntologyCatalog
@@ -24,13 +25,6 @@ def _cosine_similarity(a: list[float], b: list[float]) -> float:
     na = math.sqrt(sum(x * x for x in a)) or 1.0
     nb = math.sqrt(sum(y * y for y in b)) or 1.0
     return max(0.0, min(1.0, (dot / (na * nb) + 1.0) / 2.0))
-
-
-def _caller_acl_tags(caller_role: str, extra_acl_tags: list[str] | None = None) -> set[str]:
-    tags = {f"role:{caller_role.strip().lower()}"}
-    if extra_acl_tags:
-        tags.update(t.strip() for t in extra_acl_tags if t.strip())
-    return tags
 
 
 class KnowledgeBaseService:
@@ -59,7 +53,6 @@ class KnowledgeBaseService:
         top_k: int = 5,
     ) -> list[dict[str, Any]]:
         """Search Pinecone vector metadata + on-prem FTS, enforce ACLs, and resolve chunk text from on-prem."""
-        allowed_acl = _caller_acl_tags(caller_role)
         q_vec = self.indexer.embedder.embed_query(query)
         namespace_vectors = getattr(self.indexer.vectors, "namespaces", {}).get(tenant_id, {})
 
@@ -71,8 +64,7 @@ class KnowledgeBaseService:
                 continue
             if entity_type and meta.get("entity_type") != entity_type:
                 continue
-            chunk_acls = set(meta.get("acl_tags", []))
-            if not (chunk_acls & allowed_acl):
+            if not kb_acl_visible(list(meta.get("acl_tags", [])), caller_role):
                 continue
 
             dense_score = _cosine_similarity(q_vec, vec)
@@ -115,8 +107,7 @@ class KnowledgeBaseService:
         if chk is None or chk.tenant_id != tenant_id:
             raise KeyError(f"Chunk '{chunk_id}' not found for tenant '{tenant_id}'.")
 
-        allowed_acl = _caller_acl_tags(caller_role)
-        if not (set(chk.acl_tags) & allowed_acl):
+        if not kb_acl_visible(chk.acl_tags, caller_role):
             raise PermissionError(
                 f"Role '{caller_role}' does not have ACL permission to read chunk '{chunk_id}'."
             )
@@ -146,8 +137,11 @@ class KnowledgeBaseService:
             raise PermissionError(
                 f"Tenant mismatch: expected '{self.ontology.tenant_id}', got '{tenant_id}'."
             )
-        allowed_acl = _caller_acl_tags(caller_role)
-        specs = self.ontology.filter_entities_for_acl(allowed_acl)
+        specs = [
+            spec
+            for spec in self.ontology.entities.values()
+            if kb_acl_visible(spec.acl_tags, caller_role)
+        ]
         return [asdict(s) for s in specs]
 
     def kb_get_entity(
@@ -166,8 +160,7 @@ class KnowledgeBaseService:
         if spec is None:
             raise KeyError(f"Entity type '{entity_type}' not found in ontology.")
 
-        allowed_acl = _caller_acl_tags(caller_role)
-        if not (set(spec.acl_tags) & allowed_acl):
+        if not kb_acl_visible(spec.acl_tags, caller_role):
             raise PermissionError(
                 f"Role '{caller_role}' is not permitted to access entity '{entity_type}'."
             )

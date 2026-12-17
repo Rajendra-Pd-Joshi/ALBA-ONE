@@ -135,13 +135,15 @@ class Settings(BaseSettings):
     ops_max_cost_usd_per_request: float = Field(default=1.50, gt=0.0)
     ops_max_cost_usd_per_tenant_daily: float = Field(default=250.0, gt=0.0)
     ops_max_graph_steps: int = Field(default=50, ge=1)
-    ops_max_tool_calls_per_run: int = Field(default=10, ge=1)
+    ops_max_tool_calls_per_run: int = Field(
+        default=14, ge=1
+    )  # per-option calculators (see planner budgets)
     ops_kill_switch: bool = Field(default=False)
 
     # 8. Hypothesis Generator & Tool-Gathering Budgets (Phase 6 — TODO(owner): tune from measured ops evals)
     max_options: int = Field(default=4, ge=2, le=8)
-    max_tool_calls_per_run: int = Field(default=10, ge=1, le=50)
-    round1_max_calls: int = Field(default=6, ge=1, le=30)
+    max_tool_calls_per_run: int = Field(default=14, ge=1, le=50)
+    round1_max_calls: int = Field(default=10, ge=1, le=30)
     round2_max_calls: int = Field(default=4, ge=1, le=20)
     tool_timeout_seconds: float = Field(default=10.0, gt=0.0, le=60.0)
     max_run_cost: float = Field(default=0.50, gt=0.0)

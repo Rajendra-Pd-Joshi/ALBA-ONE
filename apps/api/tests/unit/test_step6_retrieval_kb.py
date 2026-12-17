@@ -228,6 +228,47 @@ def test_ingest_search_en_jp_acl_pii_delete_http(
         assert all(h["document_id"] != doc_id for h in after)
 
 
+def test_knowledge_steward_sees_tenant_documents_and_search(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: steward got 0 search hits + empty document list while
+    status counted the seeded docs (seed ACL tags omit the steward role).
+    Steward must see the same tenant KB the analyst sees; cross-tenant
+    steward still sees nothing."""
+    with _client(tmp_path, monkeypatch) as client:
+        steward = _headers("steward1", "knowledge_steward")
+        analyst = _headers("analyst1", "analyst")
+
+        status = client.get("/api/v1/kb/status", headers=steward).json()
+        assert status["total_documents"] > 0, status
+
+        steward_docs = client.get("/api/v1/kb/documents", headers=steward).json()["documents"]
+        analyst_docs = client.get("/api/v1/kb/documents", headers=analyst).json()["documents"]
+        assert steward_docs, "steward document list must not be empty"
+        assert {d["document_id"] for d in analyst_docs} <= {d["document_id"] for d in steward_docs}
+
+        hits = client.post(
+            "/api/v1/kb/search",
+            json={"query": "cold chain delivery SLA berth", "lang": "en", "top_k": 5},
+            headers=steward,
+        )
+        assert hits.status_code == 200, hits.text
+        assert hits.json()["hits"], hits.json()
+
+        entities = client.get("/api/v1/kb/entities", headers=steward).json()
+        assert entities["entities"], entities
+
+        other_steward = _headers("steward2", "knowledge_steward", tenant="tenant_other")
+        other_docs = client.get("/api/v1/kb/documents", headers=other_steward).json()["documents"]
+        assert other_docs == []
+        other_hits = client.post(
+            "/api/v1/kb/search",
+            json={"query": "cold chain SLA", "lang": "en"},
+            headers=other_steward,
+        ).json()["hits"]
+        assert other_hits == []
+
+
 def test_decision_uses_db_retrieval_provenance(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

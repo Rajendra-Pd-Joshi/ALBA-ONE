@@ -27,11 +27,79 @@ class HypothesisGatheringBudgets:
     """Configurable budgets governing the 2-round tool-gathering step."""
 
     max_options: int = 4
-    max_tool_calls_per_run: int = 10
-    round1_max_calls: int = 6
+    # Round 1 runs one SLA + one cost calculator per compared option
+    # (3 options x 2) plus kb/history/overtime/berth = 10 calls; round 2
+    # adds counter-evidence. Budgets sized for that plan, not one shared
+    # calculator run copied across options.
+    max_tool_calls_per_run: int = 14
+    round1_max_calls: int = 10
     round2_max_calls: int = 4
     tool_timeout_seconds: float = 30.0
     max_run_cost: float = 0.50
+
+
+@dataclass(frozen=True)
+class DeliveryOptionProfile:
+    """Calculator inputs derived from one delivery option's own attributes.
+
+    Every compared option (H1/H2/H_BASELINE) gets its OWN SLA/cost
+    calculator run with these inputs, tagged `option_id`, so the
+    comparison table never copies one option's numbers onto another.
+    Route distance/history come from the seeded domain routes
+    (`mcp_servers/domain_data.py`: RTE-TYO-NGO-01 / RTE-YOK-NGO-02);
+    buffer/surcharge differences are the option's defining attributes
+    (priority berth slack, refrigerated dispatch) and are passed through
+    as explicit, labelled planning assumptions (`basis`), not measurements.
+    The SLA limit itself is the shared customer commitment (6h) for all
+    options — never relaxed per option.
+    """
+
+    option_id: str
+    route_code: str
+    distance_km: float
+    historical_transit_hours: tuple[float, ...]
+    planned_buffer_hours: float
+    reefer_surcharge_jpy: float
+    highway_toll_jpy: float
+    basis: str
+
+
+DELIVERY_SLA_LIMIT_HOURS = 6.0
+
+DELIVERY_OPTION_PROFILES: tuple[DeliveryOptionProfile, ...] = (
+    DeliveryOptionProfile(
+        option_id="H1",
+        route_code="RTE-TYO-NGO-01",
+        distance_km=350.0,
+        historical_transit_hours=(5.1, 5.4, 5.8, 6.2, 5.5, 5.3, 6.4, 5.2, 5.6, 5.7),
+        # Priority berth TYO-B3 unloads first: +0.5h planned slack assumption.
+        planned_buffer_hours=0.5,
+        reefer_surcharge_jpy=25000.0,
+        highway_toll_jpy=18000.0,
+        basis="priority berth TYO-B3 (+0.5h buffer assumption) + refrigerated dispatch on RTE-TYO-NGO-01",
+    ),
+    DeliveryOptionProfile(
+        option_id="H2",
+        route_code="RTE-YOK-NGO-02",
+        distance_km=380.0,
+        historical_transit_hours=(5.9, 6.0, 6.3, 6.1, 6.4, 5.8, 6.2, 6.0, 6.5, 5.9),
+        planned_buffer_hours=0.0,
+        reefer_surcharge_jpy=25000.0,
+        highway_toll_jpy=18000.0,
+        basis="Nagoya bypass reroute on RTE-YOK-NGO-02 (longer route, own transit history), refrigerated dispatch, no priority buffer",
+    ),
+    DeliveryOptionProfile(
+        option_id="H_BASELINE",
+        route_code="RTE-TYO-NGO-01",
+        distance_km=350.0,
+        historical_transit_hours=(5.1, 5.4, 5.8, 6.2, 5.5, 5.3, 6.4, 5.2, 5.6, 5.7),
+        planned_buffer_hours=0.0,
+        # Do nothing: no priority berth, no refrigerated-truck dispatch booked.
+        reefer_surcharge_jpy=0.0,
+        highway_toll_jpy=18000.0,
+        basis="status quo on RTE-TYO-NGO-01: no priority berth buffer, no refrigerated dispatch surcharge",
+    ),
+)
 
 
 @dataclass(frozen=True)
@@ -103,15 +171,39 @@ def build_round1_plan(question: str, *, tenant_id: str, lang: str = "ja") -> lis
     else:
         calls.extend(
             [
-                PlannedToolCall(
-                    "delivery_planning",
-                    "calculate_sla_breach_probability",
-                    {"tenant_id": tenant_id, "sla_limit_hours": 6.0, "lang": lang},
-                ),
-                PlannedToolCall(
-                    "delivery_planning",
-                    "calculate_route_cost_jpy",
-                    {"tenant_id": tenant_id, "distance_km": 350.0, "lang": lang},
+                *(
+                    call
+                    for profile in DELIVERY_OPTION_PROFILES
+                    for call in (
+                        PlannedToolCall(
+                            "delivery_planning",
+                            "calculate_sla_breach_probability",
+                            {
+                                "tenant_id": tenant_id,
+                                "option_id": profile.option_id,
+                                "route_code": profile.route_code,
+                                "basis": profile.basis,
+                                "sla_limit_hours": DELIVERY_SLA_LIMIT_HOURS,
+                                "historical_transit_hours": list(profile.historical_transit_hours),
+                                "planned_buffer_hours": profile.planned_buffer_hours,
+                                "lang": lang,
+                            },
+                        ),
+                        PlannedToolCall(
+                            "delivery_planning",
+                            "calculate_route_cost_jpy",
+                            {
+                                "tenant_id": tenant_id,
+                                "option_id": profile.option_id,
+                                "route_code": profile.route_code,
+                                "basis": profile.basis,
+                                "distance_km": profile.distance_km,
+                                "reefer_surcharge_jpy": profile.reefer_surcharge_jpy,
+                                "highway_toll_jpy": profile.highway_toll_jpy,
+                                "lang": lang,
+                            },
+                        ),
+                    )
                 ),
                 PlannedToolCall(
                     "staffing",

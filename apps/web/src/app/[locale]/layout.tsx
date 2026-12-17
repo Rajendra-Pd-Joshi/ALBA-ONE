@@ -49,7 +49,10 @@ export default async function LocaleLayout({ children, params }: { children: Rea
             </div>
           )}
           {devAuthEnabled() && (
-            <div role="status" data-testid="dev-auth-banner" className="border-b border-error bg-error-bg px-4 py-1 text-center text-[11px] font-semibold text-error">
+            /* Honest in dev, but subtle: a small muted note, not an alarm banner. */
+            <div role="status" data-testid="dev-auth-banner" title={t("devAuth")}
+              className="border-b border-line px-4 py-0.5 text-right text-[10px] font-medium tracking-wide text-muted">
+              <span className="mr-1.5 inline-flex items-center rounded-full border border-line px-1.5 py-px text-[9px] font-semibold uppercase tracking-wider">DEV AUTH</span>
               {t("devAuth")}
             </div>
           )}

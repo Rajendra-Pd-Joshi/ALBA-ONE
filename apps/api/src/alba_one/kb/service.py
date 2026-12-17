@@ -19,6 +19,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from alba_one.core.tenancy_logic import kb_acl_visible
 from alba_one.db.models import (
     KBChunkORM,
     KBDocumentORM,
@@ -138,7 +139,9 @@ class RetrievalService:
                 f"Unknown chunking strategy '{strategy}'. Must be one of "
                 f"{SUPPORTED_CHUNKING_STRATEGIES}."
             )
-        acl = list(acl_tags or ["role:analyst", "role:approver", "role:admin"])
+        acl = list(
+            acl_tags or ["role:analyst", "role:approver", "role:knowledge_steward", "role:admin"]
+        )
         pk = source_pk or hashlib.sha256(f"{tenant_id}|{title}".encode()).hexdigest()[:16]
         doc_id = document_id or f"doc_{tenant_id}_{entity_type}_{pk}_{lang}"
         record = KnowledgeDocumentRecord(
@@ -300,14 +303,12 @@ class RetrievalService:
     async def list_documents(
         self, *, tenant_id: str, caller_role: str, limit: int = 100
     ) -> list[dict[str, Any]]:
-        allowed = {f"role:{caller_role.strip().lower()}"}
         docs = (
             (
                 await self.session.execute(
                     select(KBDocumentORM)
                     .where(KBDocumentORM.tenant_id == tenant_id)
                     .order_by(KBDocumentORM.id)
-                    .limit(limit)
                 )
             )
             .scalars()
@@ -329,8 +330,8 @@ class RetrievalService:
                 "embedding_mode": d.embedding_mode,
             }
             for d in docs
-            if not d.acl_tags or set(d.acl_tags) & allowed
-        ]
+            if kb_acl_visible(d.acl_tags, caller_role)
+        ][:limit]
 
     # ---- search --------------------------------------------------------
     async def search(
@@ -350,8 +351,6 @@ class RetrievalService:
         """Hybrid search; ACL/tenant/validity filtered before rerank."""
         limit = top_k or self.settings.retrieval_top_k
         reference = reference_iso or _now_iso()
-        allowed = {f"role:{caller_role.strip().lower()}"}
-        allowed.update(t.strip() for t in (extra_acl_tags or []) if t.strip())
         embedder = self.embedder_for(tenant_id)
         q_vec = embedder.embed_query(query)
         assert_dimensions([q_vec], embedder.dimensions, source=embedder.provider)
@@ -371,7 +370,7 @@ class RetrievalService:
                 continue
             if entity_type and chunk.entity_type != entity_type:
                 continue
-            if chunk.acl_tags and not (set(chunk.acl_tags) & allowed):
+            if not kb_acl_visible(chunk.acl_tags, caller_role, extra_acl_tags):
                 continue
             if not _within_validity(chunk.valid_from, chunk.valid_to, reference):
                 continue
@@ -617,7 +616,6 @@ class RetrievalService:
         }
 
     async def list_entities(self, *, tenant_id: str, caller_role: str) -> list[dict[str, Any]]:
-        allowed = {f"role:{caller_role.strip().lower()}"}
         rows = (
             (
                 await self.session.execute(
@@ -629,7 +627,7 @@ class RetrievalService:
             .scalars()
             .all()
         )
-        return [self._entity_dict(r) for r in rows if not r.acl_tags or set(r.acl_tags) & allowed]
+        return [self._entity_dict(r) for r in rows if kb_acl_visible(r.acl_tags, caller_role)]
 
     async def list_relations(self, *, tenant_id: str) -> list[dict[str, Any]]:
         rows = (

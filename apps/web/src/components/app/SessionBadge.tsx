@@ -16,22 +16,51 @@ export function SessionBadge({ compact = false }: { compact?: boolean }) {
     const body = (await res.json().catch(() => ({}))) as { logout_url?: string; redirect?: string };
     window.location.href = body.logout_url ?? body.redirect ?? `/${locale}/login`;
   };
+  const userId = session.user_id ?? "";
+  const tenantLabel = session.tenant_name || session.tenant_id || "";
+  const identityTitle = [userId, session.tenant_id, session.role].filter(Boolean).join(" · ");
   if (compact) {
     return (
-      <button onClick={logout} title={`${session.user_id} · ${t("logout")}`} aria-label={t("logout")}
+      <button onClick={logout} title={`${identityTitle} · ${t("logout")}`} aria-label={t("logout")}
         className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-activebg text-xs font-bold text-ink hover:bg-hoverbg">
-        {(session.user_id ?? "?").slice(0, 1).toUpperCase()}
+        {(userId || "?").slice(0, 1).toUpperCase()}
       </button>
     );
   }
   return (
-    <div className="flex flex-wrap items-center gap-2 px-1 text-xs">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-activebg text-xs font-bold text-ink" aria-hidden="true">{(session.user_id ?? "?").slice(0, 1).toUpperCase()}</span>
-      <span className="min-w-0 flex-1 truncate text-muted">{session.tenant_id} · {session.user_id}</span>
-      <Badge tone="primary">{session.role}</Badge>
-      {session.auth_mode === "dev_stub" && <Badge tone="alert">DEV AUTH</Badge>}
-      {session.auth_mode === "mock_demo" && <Badge tone="tertiary">MOCK</Badge>}
-      <button onClick={logout} className="rounded-full border border-line-strong px-3 py-1.5 font-semibold text-ink hover:bg-hoverbg">{t("logout")}</button>
+    <div className="space-y-2 px-1" data-testid="session-badge">
+      {/* Identity gets its own row so the user name is never squeezed to
+          "tena…" by the (long) role badge; full value is in the tooltip. */}
+      <div className="flex min-w-0 items-center gap-2" title={identityTitle}>
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-activebg text-xs font-bold text-ink" aria-hidden="true">
+          {(userId || "?").slice(0, 1).toUpperCase()}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-semibold leading-tight text-ink">{userId}</span>
+          {tenantLabel && (
+            <span className="block truncate text-[11px] leading-tight text-muted">{tenantLabel}</span>
+          )}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {session.role && (
+          <span title={session.role}><Badge tone="primary">{session.role}</Badge></span>
+        )}
+        {session.auth_mode === "dev_stub" && (
+          <span data-testid="dev-auth-badge" title={t("devAuth")}
+            className="inline-flex items-center rounded-full border border-line px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
+            DEV AUTH
+          </span>
+        )}
+        {session.auth_mode === "mock_demo" && (
+          <span title={t("mockDemo")}
+            className="inline-flex items-center rounded-full border border-line px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
+            MOCK
+          </span>
+        )}
+        <span className="flex-1" />
+        <button onClick={logout} className="rounded-full border border-line-strong px-3 py-1.5 text-xs font-semibold text-ink hover:bg-hoverbg">{t("logout")}</button>
+      </div>
     </div>
   );
 }
