@@ -222,3 +222,10 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/MCP_CATALOG.md`](docs
 ## Why this matters
 
 This is the one real production system in the set — not a course project. The numbers above are the ones that matter: search that works in Japanese (0.07 → 0.99 recall on the synthetic draft set, offline method above), a human in the loop on every decision, and safety tested in both languages. The honest gap is also stated above: DeepEval runs in labelled fake-judge mode on draft goldens — live-judge scores on reviewed goldens are still to come, not a claim yet.
+
+## License
+
+Proprietary — Copyright (c) 2026 Rajendra Prasad Joshi.
+All rights reserved. No copying, modification, distribution, or use of
+this software, in whole or in part, without prior written permission.
+See [`LICENSE`](LICENSE).
