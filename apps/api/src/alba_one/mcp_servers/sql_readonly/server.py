@@ -17,6 +17,7 @@ from alba_one.mcp_servers.handlers import get_server_runtime, invoke_mcp_tool
 mcp = FastMCP("alba-sql-readonly")
 runtime = get_server_runtime("sql_readonly")
 
+
 class QueryViewInput(BaseModel):
     """Input schema for `query_view`."""
 

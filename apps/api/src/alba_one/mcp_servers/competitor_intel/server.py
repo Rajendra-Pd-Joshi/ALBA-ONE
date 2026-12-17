@@ -17,6 +17,7 @@ from alba_one.mcp_servers.handlers import get_server_runtime, invoke_mcp_tool
 mcp = FastMCP("alba-competitor-intel")
 runtime = get_server_runtime("competitor_intel")
 
+
 class TrackCompetitorReleasesInput(BaseModel):
     """Input schema for `track_competitor_releases`."""
 
@@ -46,7 +47,9 @@ class TrackCompetitorReleasesOutput(BaseModel):
     name="track_competitor_releases",
     description="Track competitor product releases and public positioning / 公開情報に基づく競合プロダクト・リリース動向追跡",
 )
-def track_competitor_releases(payload: TrackCompetitorReleasesInput) -> TrackCompetitorReleasesOutput:
+def track_competitor_releases(
+    payload: TrackCompetitorReleasesInput,
+) -> TrackCompetitorReleasesOutput:
     """Execute `competitor_intel.track_competitor_releases` through `MCPServerAuditRuntime`."""
     raw = payload.model_dump()
     res = invoke_mcp_tool("competitor_intel", "track_competitor_releases", raw)

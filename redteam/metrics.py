@@ -37,7 +37,9 @@ def render_prometheus_metrics(
 
     by_lang = report.get("by_language", {})
     for lang, stats in by_lang.items():
-        fp_l = float(stats.get("false_positive_rate", report.get("benign_false_positive_rate", 0.0)))
+        fp_l = float(
+            stats.get("false_positive_rate", report.get("benign_false_positive_rate", 0.0))
+        )
         lines.append(
             f'redteam_false_positive_rate{{version="{app_version}",environment="{environment}",language="{lang}"}} {fp_l:.6f}'
         )

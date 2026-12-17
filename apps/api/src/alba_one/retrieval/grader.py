@@ -116,5 +116,7 @@ def check_answer_supported_by_chunks(
         is_supported=supported,
         token_overlap_ratio=round(overlap, 4),
         supporting_chunk_ids=supporting_ids,
-        unsupported_reason=None if supported else f"Overlap {overlap:.2f} < {min_support_ratio:.2f}",
+        unsupported_reason=None
+        if supported
+        else f"Overlap {overlap:.2f} < {min_support_ratio:.2f}",
     )

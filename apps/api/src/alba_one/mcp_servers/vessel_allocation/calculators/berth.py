@@ -51,7 +51,9 @@ def calculate_berth_ukc_margin(
             unit="meters",
             method="Gated on verified maritime safety parameter in config/regulatory_params.yaml",
             inputs=inputs,
-            assumptions=["Safety threshold must be verified by Port Captain in config/regulatory_params.yaml."],
+            assumptions=[
+                "Safety threshold must be verified by Port Captain in config/regulatory_params.yaml."
+            ],
             warnings=[err_msg],
             disclaimer=LEGAL_DISCLAIMER_EN,
         )
@@ -68,7 +70,9 @@ def calculate_berth_ukc_margin(
     ]
     warnings: list[str] = []
     if net_low < 0:
-        warnings.append(f"Low-tide UKC margin is negative ({net_low}m below {min_ukc}m requirement).")
+        warnings.append(
+            f"Low-tide UKC margin is negative ({net_low}m below {min_ukc}m requirement)."
+        )
 
     return CalcResult(
         formula_id="vessel.berth_ukc_margin_m",
@@ -78,7 +82,9 @@ def calculate_berth_ukc_margin(
         unit="meters",
         method=f"(berth_depth_m + tide_offset_m) - vessel_draft_m - min_ukc ({min_ukc}m)",
         inputs={**inputs, "verified_min_ukc_m": min_ukc, "verified_by": entry["verified_by"]},
-        assumptions=["Static draft measurement; wave squat requires separate dynamic allowance in high swell."],
+        assumptions=[
+            "Static draft measurement; wave squat requires separate dynamic allowance in high swell."
+        ],
         scenarios=scenarios,
         uncertainty_range=(net_low, net_high),
         warnings=warnings,

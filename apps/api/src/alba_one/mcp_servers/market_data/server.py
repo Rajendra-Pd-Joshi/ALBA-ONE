@@ -17,6 +17,7 @@ from alba_one.mcp_servers.handlers import get_server_runtime, invoke_mcp_tool
 mcp = FastMCP("alba-market-data")
 runtime = get_server_runtime("market_data")
 
+
 class GetMarketIndicesInput(BaseModel):
     """Input schema for `get_market_indices`."""
 

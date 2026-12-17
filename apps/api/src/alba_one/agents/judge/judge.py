@@ -7,10 +7,10 @@ Verdict Ceiling Rules (`gates.py`).
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
 import hashlib
 import json
 import uuid
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from alba_one.agents.hypothesis.ledger import EvidenceLedger

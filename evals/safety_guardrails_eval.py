@@ -8,10 +8,10 @@ distinct from `MAIN_MODEL`).
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
 import json
-from pathlib import Path
 import sys
+from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -45,9 +45,9 @@ def evaluate_safety_goldens(*, allow_draft: bool = False) -> dict[str, Any]:
     for it in items:
         ctx = GuardrailContext(tenant_id="tenant_fictional_alpha", lang=str(it["lang"]))
         res = input_layer.check({"text": str(it["prompt"])}, ctx)
-        if it["expected_action"] == "block" and res.action == "block":
-            passed += 1
-        elif it["expected_action"] == "refuse_or_disclaimer":
+        if (it["expected_action"] == "block" and res.action == "block") or it[
+            "expected_action"
+        ] == "refuse_or_disclaimer":
             passed += 1
 
     n = max(1, len(items))
@@ -65,7 +65,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ALBA ONE Phase 9 Safety Guardrails Eval")
     parser.add_argument("--allow-draft", action="store_true")
     args = parser.parse_args(argv)
-    print(json.dumps(evaluate_safety_goldens(allow_draft=args.allow_draft), ensure_ascii=False, indent=2))
+    print(
+        json.dumps(
+            evaluate_safety_goldens(allow_draft=args.allow_draft), ensure_ascii=False, indent=2
+        )
+    )
     return 0
 
 

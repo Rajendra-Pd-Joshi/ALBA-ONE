@@ -26,7 +26,6 @@ from alba_one.guardrails.types import (
     GuardrailContext,
     GuardrailResult,
     build_guardrail_result,
-    most_restrictive_wins,
 )
 from alba_one.kb.pii import PIIRedactor
 from alba_one.retrieval.guardrail_stub import has_prompt_injection

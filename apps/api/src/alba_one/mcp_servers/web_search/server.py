@@ -17,6 +17,7 @@ from alba_one.mcp_servers.handlers import get_server_runtime, invoke_mcp_tool
 mcp = FastMCP("alba-web-search")
 runtime = get_server_runtime("web_search")
 
+
 class SearchWebInput(BaseModel):
     """Input schema for `search_web`."""
 

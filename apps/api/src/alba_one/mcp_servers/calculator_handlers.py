@@ -19,7 +19,12 @@ from alba_one.mcp_servers.vessel_allocation.calculators.berth import calculate_b
 def handle_calc_sla_breach(args: dict[str, Any]) -> dict[str, Any]:
     res = calculate_sla_breach_probability(
         sla_limit_hours=float(args.get("sla_limit_hours", 6.0)),
-        historical_transit_hours=[float(x) for x in args.get("historical_transit_hours", [5.1, 5.4, 5.8, 6.2, 5.5, 5.3, 6.4, 5.2, 5.6, 5.7])],
+        historical_transit_hours=[
+            float(x)
+            for x in args.get(
+                "historical_transit_hours", [5.1, 5.4, 5.8, 6.2, 5.5, 5.3, 6.4, 5.2, 5.6, 5.7]
+            )
+        ],
         planned_buffer_hours=float(args.get("planned_buffer_hours", 0.0)),
         min_sample_size=int(args.get("min_sample_size", 5)),
         seed=int(args.get("seed", 42)),
@@ -63,8 +68,12 @@ def handle_calc_release_tradeoffs(args: dict[str, Any]) -> dict[str, Any]:
     res = calculate_model_release_tradeoffs(
         metric_name=str(args.get("metric_name", "p95_latency_ms")),
         unit=str(args.get("unit", "ms")),
-        baseline_runs=[float(x) for x in args.get("baseline_runs", [410.0, 415.0, 405.0, 420.0, 410.0])],
-        candidate_runs=[float(x) for x in args.get("candidate_runs", [380.0, 385.0, 390.0, 382.0, 388.0])],
+        baseline_runs=[
+            float(x) for x in args.get("baseline_runs", [410.0, 415.0, 405.0, 420.0, 410.0])
+        ],
+        candidate_runs=[
+            float(x) for x in args.get("candidate_runs", [380.0, 385.0, 390.0, 382.0, 388.0])
+        ],
         min_runs_for_significance=int(args.get("min_runs_for_significance", 5)),
     )
     return res.to_dict()

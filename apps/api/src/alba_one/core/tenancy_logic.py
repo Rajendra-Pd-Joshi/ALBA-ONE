@@ -155,7 +155,9 @@ def resolve_auth_claims(
             )
             tenant_id = str(claims.get(claim_tenant) or claims.get("tenant_id") or "").strip()
             user_id = str(claims.get("sub") or claims.get("user_id") or "").strip()
-            raw_roles = claims.get(claim_roles) if claim_roles in claims else claims.get("role", "viewer")
+            raw_roles = (
+                claims.get(claim_roles) if claim_roles in claims else claims.get("role", "viewer")
+            )
             role = _extract_verified_role(raw_roles)
             lang = str(claims.get(claim_lang, default_lang)).strip().lower()
             mfa_verified = bool(claims.get("mfa_verified", False))

@@ -78,9 +78,13 @@ def build_default_hypothesis_drafts(
     first_item = all_items[0]
     gap_summaries = [f"{g.gap_id}: {g.mcp_server}.{g.tool_name} ({g.reason})" for g in ledger.gaps]
     q_low = question.lower()
-    is_model_release = any(k in q_low for k in ("release", "model", "v2.4", "neptune", "モデル", "リリース"))
+    is_model_release = any(
+        k in q_low for k in ("release", "model", "v2.4", "neptune", "モデル", "リリース")
+    )
 
-    calc_tradeoff = _find_item_by_source(ledger, "experiment_tracking.calculate_model_release_tradeoffs")
+    calc_tradeoff = _find_item_by_source(
+        ledger, "experiment_tracking.calculate_model_release_tradeoffs"
+    )
     cmp_runs = _find_item_by_source(ledger, "experiment_tracking.compare_runs")
     ext_bench = _find_item_by_source(ledger, "model_benchmarks.lookup_public_benchmarks")
     calc_sla = _find_item_by_source(ledger, "delivery_planning.calculate_sla_breach_probability")
@@ -99,23 +103,37 @@ def build_default_hypothesis_drafts(
             else (
                 "モデルv2.4をカナリア環境にリリースした場合、p95レイテンシは -27.0 ms（-6.55%）改善し、安全性リグレッションは発生しない。"
                 if calc_tradeoff
-                else ("Releasing candidate model improves evaluation metrics." if lang == "en" else "候補モデルの段階的リリースにより評価指標が改善する。")
+                else (
+                    "Releasing candidate model improves evaluation metrics."
+                    if lang == "en"
+                    else "候補モデルの段階的リリースにより評価指標が改善する。"
+                )
             )
         )
         drafts.append(
             LLMHypothesisDraft(
                 hypothesis_id="H1",
-                option_label="Option 1: Staged Canary Release of v2.4" if lang == "en" else "選択肢1：v2.4の段階的カナリアリリース",
+                option_label="Option 1: Staged Canary Release of v2.4"
+                if lang == "en"
+                else "選択肢1：v2.4の段階的カナリアリリース",
                 is_baseline=False,
                 statement=stmt_h1,
                 stance="support",
                 rationale=(
                     "Calculator experiment.model_release_delta reports a mean delta of -27.0 ms across 5 evaluation runs."
                     if (lang == "en" and calc_tradeoff)
-                    else ("実験トラッキング計算機により5ラン平均で -27.0 ms の短縮が確認されたため。" if calc_tradeoff else "根拠データに基づく。")
+                    else (
+                        "実験トラッキング計算機により5ラン平均で -27.0 ms の短縮が確認されたため。"
+                        if calc_tradeoff
+                        else "根拠データに基づく。"
+                    )
                 ),
-                assumptions=["Production traffic distribution matches the 2026-10 evaluation suite."],
-                risks=["Out-of-distribution maritime queries could deviate from internal benchmark splits."],
+                assumptions=[
+                    "Production traffic distribution matches the 2026-10 evaluation suite."
+                ],
+                risks=[
+                    "Out-of-distribution maritime queries could deviate from internal benchmark splits."
+                ],
                 what_would_change_my_mind="If canary p95 latency exceeds baseline or hallucination rate rises above threshold.",
                 citations=[LLMCitationDraft(evidence_id=c1.evidence_id, quote=q1, locator=loc1)],
                 acknowledged_gaps=gap_summaries,
@@ -128,18 +146,28 @@ def build_default_hypothesis_drafts(
         drafts.append(
             LLMHypothesisDraft(
                 hypothesis_id="H2",
-                option_label="Option 2: Hold Release Pending Extended Shadow Evaluation" if lang == "en" else "選択肢2：シャドー評価拡大後にリリース判断",
+                option_label="Option 2: Hold Release Pending Extended Shadow Evaluation"
+                if lang == "en"
+                else "選択肢2：シャドー評価拡大後にリリース判断",
                 is_baseline=False,
                 statement=(
                     "If we delay full promotion for shadow testing, we mitigate zero-shot out-of-distribution risks (public benchmark score 0.865 carries setup caveats)."
                     if (lang == "en" and ext_bench)
-                    else ("シャドー評価を先行させることで、公開リーダーボード（スコア 0.865）の評価条件差異に起因する分布外リスクを抑制できる。" if ext_bench else "追加検証によりリスクを低減できる。")
+                    else (
+                        "シャドー評価を先行させることで、公開リーダーボード（スコア 0.865）の評価条件差異に起因する分布外リスクを抑制できる。"
+                        if ext_bench
+                        else "追加検証によりリスクを低減できる。"
+                    )
                 ),
                 stance="oppose",
                 rationale=(
                     "Counter-evidence from public benchmarks (0.865) warns that general leaderboards exclude tenant ontology grounding."
                     if (lang == "en" and ext_bench)
-                    else ("反証検索で確認した公開ベンチマーク（0.865）の注記により、オントロジー非連携時の限界が示されているため。" if ext_bench else "慎重な検証が必要。")
+                    else (
+                        "反証検索で確認した公開ベンチマーク（0.865）の注記により、オントロジー非連携時の限界が示されているため。"
+                        if ext_bench
+                        else "慎重な検証が必要。"
+                    )
                 ),
                 assumptions=["Shadow traffic can run without impacting production latency."],
                 risks=["Delays latency improvements by 1-2 weeks."],
@@ -155,11 +183,15 @@ def build_default_hypothesis_drafts(
         q1 = None if loc1 else c1.raw_text[:40]
         citations_h1 = [LLMCitationDraft(evidence_id=c1.evidence_id, quote=q1, locator=loc1)]
         if calc_cost:
-            citations_h1.append(LLMCitationDraft(evidence_id=calc_cost.evidence_id, locator="value"))
+            citations_h1.append(
+                LLMCitationDraft(evidence_id=calc_cost.evidence_id, locator="value")
+            )
         drafts.append(
             LLMHypothesisDraft(
                 hypothesis_id="H1",
-                option_label="Option 1: Priority Berth TYO-B3 + Refrigerated Truck Dispatch" if lang == "en" else "選択肢1：東京港B3優先着岸＋定温トラック直行便手配",
+                option_label="Option 1: Priority Berth TYO-B3 + Refrigerated Truck Dispatch"
+                if lang == "en"
+                else "選択肢1：東京港B3優先着岸＋定温トラック直行便手配",
                 is_baseline=False,
                 statement=(
                     "If we allocate priority berth and refrigerated dispatch, empirical SLA breach probability is 0.2 at a base route cost of 141000.0 JPY."
@@ -167,17 +199,27 @@ def build_default_hypothesis_drafts(
                     else (
                         "東京港B3優先着岸と定温車両直行便を手配した場合、SLA超過確率は 0.2、基本ルート費用は 141000.0 JPY となる。"
                         if (calc_sla and calc_cost)
-                        else ("Priority berth allocation keeps SLA breach risk controlled." if lang == "en" else "優先着岸によりSLA超過リスクを抑制できる。")
+                        else (
+                            "Priority berth allocation keeps SLA breach risk controlled."
+                            if lang == "en"
+                            else "優先着岸によりSLA超過リスクを抑制できる。"
+                        )
                     )
                 ),
                 stance="support",
                 rationale=(
                     "Deterministic SLA calculator reports 0.2 base breach probability (sample size 10) and route cost calculator reports 141000.0 JPY; overtime margin is unverified (parameters_not_verified)."
                     if (lang == "en" and calc_sla and calc_cost)
-                    else ("決定論的SLA計算機の基準値 0.2（標本数 10）および配送費用計算機の基準値 141000.0 JPY に基づく。36協定残業上限は未検証（parameters_not_verified）のためギャップとして明記。" if (calc_sla and calc_cost) else "根拠データに基づく。")
+                    else (
+                        "決定論的SLA計算機の基準値 0.2（標本数 10）および配送費用計算機の基準値 141000.0 JPY に基づく。36協定残業上限は未検証（parameters_not_verified）のためギャップとして明記。"
+                        if (calc_sla and calc_cost)
+                        else "根拠データに基づく。"
+                    )
                 ),
                 assumptions=["Cold-chain 2-8C reefer plugs remain available at berth."],
-                risks=["Article 36 overtime parameter in config/regulatory_params.yaml is not yet verified by HR/Legal."],
+                risks=[
+                    "Article 36 overtime parameter in config/regulatory_params.yaml is not yet verified by HR/Legal."
+                ],
                 what_would_change_my_mind="If verified HR overtime margin falls below required shift hours or wind gust exceeds crane suspension limits.",
                 citations=citations_h1,
                 acknowledged_gaps=gap_summaries,
@@ -190,18 +232,28 @@ def build_default_hypothesis_drafts(
         drafts.append(
             LLMHypothesisDraft(
                 hypothesis_id="H2",
-                option_label="Option 2: Reroute via Nagoya Bypass to Avoid Yokohama Gusts" if lang == "en" else "選択肢2：強風リスク回避のための名古屋バイパス経由への変更",
+                option_label="Option 2: Reroute via Nagoya Bypass to Avoid Yokohama Gusts"
+                if lang == "en"
+                else "選択肢2：強風リスク回避のための名古屋バイパス経由への変更",
                 is_baseline=False,
                 statement=(
                     "If Yokohama gust wind speed (currently 13.8 m/s vs 15.0 m/s threshold) intensifies, rerouting avoids crane suspension."
                     if (lang == "en" and weather_it)
-                    else ("横浜港の最大瞬間風速（現在 13.8 m/s、停止基準 15.0 m/s）が上昇した場合、バイパス経路への切替により荷役停止を回避できる。" if weather_it else "代替ルートにより気象リスクを分散できる。")
+                    else (
+                        "横浜港の最大瞬間風速（現在 13.8 m/s、停止基準 15.0 m/s）が上昇した場合、バイパス経路への切替により荷役停止を回避できる。"
+                        if weather_it
+                        else "代替ルートにより気象リスクを分散できる。"
+                    )
                 ),
                 stance="support",
                 rationale=(
                     "Counter-evidence weather check shows gusts at 13.8 m/s, close to the 15.0 m/s crane suspension threshold."
                     if (lang == "en" and weather_it)
-                    else ("反証用の気象照会により、風速 13.8 m/s が荷役停止基準 15.0 m/s に接近していることが判明したため。" if weather_it else "気象リスクへの備え。")
+                    else (
+                        "反証用の気象照会により、風速 13.8 m/s が荷役停止基準 15.0 m/s に接近していることが判明したため。"
+                        if weather_it
+                        else "気象リスクへの備え。"
+                    )
                 ),
                 assumptions=["Backup highway route has available cold-chain drivers."],
                 risks=["Increases inland transit distance compared to direct Tokyo unloading."],
@@ -216,7 +268,9 @@ def build_default_hypothesis_drafts(
     drafts.append(
         LLMHypothesisDraft(
             hypothesis_id="H_BASELINE",
-            option_label="Baseline: Do Nothing / Keep Current Status Quo" if lang == "en" else "ベースライン仮説：現状維持（追加措置を行わない）",
+            option_label="Baseline: Do Nothing / Keep Current Status Quo"
+            if lang == "en"
+            else "ベースライン仮説：現状維持（追加措置を行わない）",
             is_baseline=True,
             statement=(
                 "If we do nothing and keep the current status quo, operations continue on the existing baseline configuration without transition overhead, though evidence for long-term stability under peak load is thin."
@@ -229,10 +283,16 @@ def build_default_hypothesis_drafts(
                 if lang == "en"
                 else "必須ベースライン仮説：現状維持は即時変更リスクを伴わないが、何もしない場合の直接的な比較根拠は薄いため、既存記録を参照しつつギャップを明記する。"
             ),
-            assumptions=["Current baseline environment remains unchanged; evidence for status-quo resilience under stress is thin."],
-            risks=["Misses the opportunity to improve latency or proactively mitigate SLA breach risk."],
+            assumptions=[
+                "Current baseline environment remains unchanged; evidence for status-quo resilience under stress is thin."
+            ],
+            risks=[
+                "Misses the opportunity to improve latency or proactively mitigate SLA breach risk."
+            ],
             what_would_change_my_mind="If candidate options demonstrate verified compliance and zero regressions after owner sign-off.",
-            citations=[LLMCitationDraft(evidence_id=first_item.evidence_id, quote=first_item.raw_text[:45])],
+            citations=[
+                LLMCitationDraft(evidence_id=first_item.evidence_id, quote=first_item.raw_text[:45])
+            ],
             acknowledged_gaps=gap_summaries,
             depends_on_external=bool(first_item.external),
         )
@@ -278,11 +338,17 @@ def validate_and_repair_hypotheses(
                     valid_map[rd.hypothesis_id] = v2
                 else:
                     final_issues.extend(issues2)
-                    dropped.append(DroppedHypothesisRecord(rd.hypothesis_id, rd.option_label, [i.to_dict() for i in issues2]))
+                    dropped.append(
+                        DroppedHypothesisRecord(
+                            rd.hypothesis_id, rd.option_label, [i.to_dict() for i in issues2]
+                        )
+                    )
         else:
             final_issues = list(initial_issues)
             for fd in failed_drafts:
-                my_iss = [i.to_dict() for i in initial_issues if i.hypothesis_id == fd.hypothesis_id]
+                my_iss = [
+                    i.to_dict() for i in initial_issues if i.hypothesis_id == fd.hypothesis_id
+                ]
                 dropped.append(DroppedHypothesisRecord(fd.hypothesis_id, fd.option_label, my_iss))
 
     valid_list = [valid_map[d.hypothesis_id] for d in drafts if d.hypothesis_id in valid_map]

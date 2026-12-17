@@ -70,13 +70,27 @@ class RetrieverGuardrailStub:
             cid = str(chk.get("chunk_id", ""))
             if chk.get("tenant_id") != tenant_id:
                 dropped_acl += 1
-                events.append({"layer": "retriever", "action": "block", "policy": "tenant_isolation", "ref_id": cid})
+                events.append(
+                    {
+                        "layer": "retriever",
+                        "action": "block",
+                        "policy": "tenant_isolation",
+                        "ref_id": cid,
+                    }
+                )
                 continue
 
             acls = set(chk.get("acl_tags", []))
             if acls and not (acls & allowed_acl):
                 dropped_acl += 1
-                events.append({"layer": "retriever", "action": "block", "policy": "acl_tag_check", "ref_id": cid})
+                events.append(
+                    {
+                        "layer": "retriever",
+                        "action": "block",
+                        "policy": "acl_tag_check",
+                        "ref_id": cid,
+                    }
+                )
                 continue
 
             raw_text = str(chk.get("text", ""))
@@ -97,7 +111,7 @@ class RetrieverGuardrailStub:
             pii_res = self._redactor.redact(raw_text)
             item = dict(chk)
             item["text"] = pii_res.redacted_text
-            if "parent_text" in item and item["parent_text"]:
+            if item.get("parent_text"):
                 item["parent_text"] = self._redactor.redact(str(item["parent_text"])).redacted_text
             if pii_res.contains_pii:
                 masked_pii += 1

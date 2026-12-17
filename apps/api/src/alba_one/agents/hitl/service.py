@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Literal
 import uuid
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from typing import Any, Literal, cast
 
 from alba_one.agents.decision_state import (
     DecisionStateType,
@@ -104,7 +104,7 @@ class AppendOnlyApprovalEvent:
     expected_version: int
     ledger_snapshot_id: str
     gates_applied: list[str]
-    created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -143,14 +143,16 @@ class HITLApprovalService:
     ) -> dict[str, Any]:
         """Validate and record an `ApprovalAction`, writing the approval + outbox row atomically."""
         if "approver_id" in payload or "approver_role" in payload:
-            raise ValueError("approver_id and approver_role must come from authenticated context, not request body.")
+            raise ValueError(
+                "approver_id and approver_role must come from authenticated context, not request body."
+            )
 
         if idempotency_key:
             idem_scope = f"{tenant_id}:{decision_id}:{idempotency_key}"
             if idem_scope in self.idempotency_store:
                 cached = self.idempotency_store[idem_scope]
                 if cached["payload"] == payload:
-                    return cached["response"]
+                    return cast("dict[str, Any]", cached["response"])
                 raise StaleApprovalConflictError(
                     "同一のIdempotency-Keyで異なるペイロードが送信されました。",
                     "Idempotency-Key reused with a different request payload.",
@@ -163,9 +165,15 @@ class HITLApprovalService:
         workflow = str(dec.get("workflow", "delivery_planning"))
         policy = HITL_WORKFLOW_POLICY.get(workflow, HITL_WORKFLOW_POLICY["delivery_planning"])
         if authenticated_role.lower().strip() not in policy["allowed_roles"]:
-            raise HITLAuthorizationError(f"Role '{authenticated_role}' is not authorized for '{workflow}'.")
-        if authenticated_user_id == dec.get("requester_id") and not policy.get("allow_self_approval", False):
-            raise HITLAuthorizationError("Separation of duties violation: requester cannot approve their own decision.")
+            raise HITLAuthorizationError(
+                f"Role '{authenticated_role}' is not authorized for '{workflow}'."
+            )
+        if authenticated_user_id == dec.get("requester_id") and not policy.get(
+            "allow_self_approval", False
+        ):
+            raise HITLAuthorizationError(
+                "Separation of duties violation: requester cannot approve their own decision."
+            )
 
         rec = dec["recommendation"]
         if (
@@ -185,10 +193,11 @@ class HITLApprovalService:
 
         action: ApprovalActionType = payload["action"]
         rationale = str(payload.get("rationale") or "").strip()
-        diverged = (action == "approve" and str(rec["verdict"]) != "recommend_approve")
-        if action in ("reject", "request_more_evidence", "approve_with_conditions") or diverged:
-            if not rationale:
-                raise ValueError(f"rationale is mandatory for action='{action}' (diverged={diverged}).")
+        diverged = action == "approve" and str(rec["verdict"]) != "recommend_approve"
+        if (
+            action in ("reject", "request_more_evidence", "approve_with_conditions") or diverged
+        ) and not rationale:
+            raise ValueError(f"rationale is mandatory for action='{action}' (diverged={diverged}).")
 
         raw_conds = payload.get("conditions") or []
         if action == "approve_with_conditions" and not raw_conds:
@@ -218,7 +227,9 @@ class HITLApprovalService:
             "reject": "rejected",
             "request_more_evidence": "needs_evidence",
         }
-        pending_state, _ = transition_decision_state(dec["state"], "approval_recorded_resume_pending")
+        pending_state, _ = transition_decision_state(
+            dec["state"], "approval_recorded_resume_pending"
+        )
         dec["state"] = pending_state
         dec["version"] = int(dec.get("version", 1)) + 1
         rec["version"] = dec["version"]
@@ -250,13 +261,21 @@ class HITLApprovalService:
             tenant_id=tenant_id,
             approval_id=event.approval_id,
             target_state=target_map[action],
-            resume_payload={"approval_id": event.approval_id, "action": action, "questions": questions},
+            resume_payload={
+                "approval_id": event.approval_id,
+                "action": action,
+                "questions": questions,
+            },
         )
         self.outbox.append(outbox_row)
 
         if auto_run_worker:
             process_outbox_row(
-                outbox_row, dec, self.checkpointer, alert_counter=self.alert_counters, max_evidence_loops=self.max_evidence_loops
+                outbox_row,
+                dec,
+                self.checkpointer,
+                alert_counter=self.alert_counters,
+                max_evidence_loops=self.max_evidence_loops,
             )
 
         response = {
@@ -281,7 +300,11 @@ class HITLApprovalService:
             if row.status != "completed":
                 dec = self.decisions[row.decision_id]
                 if process_outbox_row(
-                    row, dec, self.checkpointer, alert_counter=self.alert_counters, max_evidence_loops=self.max_evidence_loops
+                    row,
+                    dec,
+                    self.checkpointer,
+                    alert_counter=self.alert_counters,
+                    max_evidence_loops=self.max_evidence_loops,
                 ):
                     completed += 1
         return completed
@@ -294,7 +317,9 @@ class HITLApprovalService:
                 new_st, _ = transition_decision_state(dec["state"], "expired")
                 dec["state"] = new_st
                 wf = str(dec.get("workflow", "delivery_planning"))
-                esc = HITL_WORKFLOW_POLICY.get(wf, HITL_WORKFLOW_POLICY["delivery_planning"])["escalation_role"]
+                esc = HITL_WORKFLOW_POLICY.get(wf, HITL_WORKFLOW_POLICY["delivery_planning"])[
+                    "escalation_role"
+                ]
                 dec["escalated_to_role"] = esc
                 expired_list.append({"decision_id": dec["decision_id"], "escalated_to_role": esc})
         return expired_list

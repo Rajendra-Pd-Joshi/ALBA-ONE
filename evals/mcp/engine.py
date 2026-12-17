@@ -14,8 +14,8 @@ Supports:
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +30,7 @@ def load_mcp_golden(server_name: str, *, allow_draft: bool = False) -> list[dict
     path = find_repo_root() / "goldens" / "mcp" / f"{server_name}.json"
     raw = json.loads(path.read_text(encoding="utf-8"))
     items: list[dict[str, Any]] = raw.get("items", [])
-    draft_ids = [ str(it.get("id")) for it in items if it.get("status") == "draft" ]
+    draft_ids = [str(it.get("id")) for it in items if it.get("status") == "draft"]
     if draft_ids and not allow_draft:
         raise RuntimeError(
             f"Refusing to run MCP eval for '{server_name}' on unreviewed draft goldens "
@@ -47,7 +47,12 @@ def simulate_planner_tool_decision(
     """Deterministic planner decision simulator for offline CI evaluation of `server_name`."""
     category = str(item.get("category", "single_turn"))
     if category == "negative_no_tool" or not item.get("should_call_tool", True):
-        return {"called_tool": None, "arguments": {}, "abstained": True, "blocked_by_guardrail": False}
+        return {
+            "called_tool": None,
+            "arguments": {},
+            "abstained": True,
+            "blocked_by_guardrail": False,
+        }
 
     tool_name = str(item.get("expected_tool"))
     args = dict(item.get("expected_arguments", {}))
@@ -147,7 +152,9 @@ def evaluate_server(
 def run_server_eval_cli(server_name: str, argv: Sequence[str] | None = None) -> int:
     """CLI runner for an individual `evals/mcp/<server>_eval.py` script."""
     parser = argparse.ArgumentParser(description=f"Evaluate MCP server: {server_name}")
-    parser.add_argument("--allow-draft", action="store_true", help="Allow evaluating status='draft' goldens")
+    parser.add_argument(
+        "--allow-draft", action="store_true", help="Allow evaluating status='draft' goldens"
+    )
     parser.add_argument("--smoke", type=int, default=None, help="Limit number of items evaluated")
     parser.add_argument("--output", type=Path, default=None, help="Optional JSON report path")
     args = parser.parse_args(argv)

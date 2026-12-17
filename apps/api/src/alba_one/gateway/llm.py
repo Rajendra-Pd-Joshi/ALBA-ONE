@@ -56,7 +56,9 @@ def create_chat_model(
     elif model_role == "eval_judge":
         primary_model = cfg.eval_judge_model
     else:
-        raise ValueError(f"Unknown model_role '{model_role}'. Expected 'main', 'judge', or 'eval_judge'.")
+        raise ValueError(
+            f"Unknown model_role '{model_role}'. Expected 'main', 'judge', or 'eval_judge'."
+        )
 
     chain = resolve_fallback_chain(primary_model, cfg.fallback_model_list)
     fallbacks = chain[1:]

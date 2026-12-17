@@ -5,7 +5,7 @@ Verified against Firecrawl v1 REST API (`POST https://api.firecrawl.dev/v1/searc
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlparse
 
@@ -56,7 +56,7 @@ class FirecrawlSearchProvider(WebSearchProviderPort):
             if close_after:
                 client.close()
 
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now_iso = datetime.now(UTC).isoformat()
         results: list[SearchResult] = []
         for item in data.get("data", [])[:max_results]:
             url = str(item.get("url", ""))

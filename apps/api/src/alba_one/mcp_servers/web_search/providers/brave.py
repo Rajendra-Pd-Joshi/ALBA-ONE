@@ -5,7 +5,7 @@ Verified against Brave Search REST API (`GET https://api.search.brave.com/res/v1
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlparse
 
@@ -66,7 +66,7 @@ class BraveSearchProvider(WebSearchProviderPort):
             if close_after:
                 client.close()
 
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now_iso = datetime.now(UTC).isoformat()
         web_items = data.get("web", {}).get("results", [])
         results: list[SearchResult] = []
         for item in web_items[:max_results]:

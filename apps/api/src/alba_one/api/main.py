@@ -82,7 +82,9 @@ def create_app() -> FastAPI:
         response.headers["x-request-id"] = ctx["request_id"]
         logging.getLogger("alba_one").info(
             f"{request.method} {request.url.path} -> {response.status_code}",
-            extra={"structured_data": {"status_code": response.status_code, "path": request.url.path}},
+            extra={
+                "structured_data": {"status_code": response.status_code, "path": request.url.path}
+            },
         )
         return response
 

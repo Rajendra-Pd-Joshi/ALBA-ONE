@@ -9,9 +9,9 @@ Per Phase 6 User Answer 1 & Phase 7 User Answer 3:
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
 import json
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 LedgerSourceType = Literal[
@@ -81,7 +81,9 @@ class EvidenceLedger:
         norm_args = json.dumps(arguments, sort_keys=True, ensure_ascii=False)
         return f"{mcp_server}:{tool_name}:{norm_args}"
 
-    def find_cached_call(self, mcp_server: str, tool_name: str, arguments: dict[str, Any]) -> EvidenceLedgerItem | None:
+    def find_cached_call(
+        self, mcp_server: str, tool_name: str, arguments: dict[str, Any]
+    ) -> EvidenceLedgerItem | None:
         key = self.canonical_call_key(mcp_server, tool_name, arguments)
         ev_id = self._call_cache.get(key)
         return self._items.get(ev_id) if ev_id else None
@@ -101,7 +103,7 @@ class EvidenceLedger:
         dedup_key: str | None = None,
     ) -> EvidenceLedgerItem:
         ev_id = self._next_id()
-        now_iso = retrieved_at or datetime.now(timezone.utc).isoformat()
+        now_iso = retrieved_at or datetime.now(UTC).isoformat()
         item = EvidenceLedgerItem(
             evidence_id=ev_id,
             tenant_id=tenant_id,
@@ -153,9 +155,7 @@ class EvidenceLedger:
         is_ext = bool(envelope.get("external", False))
         is_calc = tool.startswith("calculate_")
         src_type: LedgerSourceType = (
-            "external_result"
-            if is_ext
-            else ("calculator_result" if is_calc else "tool_result")
+            "external_result" if is_ext else ("calculator_result" if is_calc else "tool_result")
         )
         data: dict[str, Any] = dict(envelope.get("data", {}))
         url: str | None = None
@@ -220,7 +220,9 @@ class EvidenceLedger:
             tag = " [EXTERNAL]" if it.external else ""
             if it.source_type == "past_decision_lesson":
                 tag += " [PAST DECISION LESSON — context only, not verified fact]"
-            lines.append(f"- {it.evidence_id}{tag} ({it.source_type}: {it.source_id}): {it.raw_text[:360]}")
+            lines.append(
+                f"- {it.evidence_id}{tag} ({it.source_type}: {it.source_id}): {it.raw_text[:360]}"
+            )
         if self.gaps:
             lines.append("=== RECORDED EVIDENCE GAPS (must be acknowledged in hypotheses) ===")
             for g in self.gaps:

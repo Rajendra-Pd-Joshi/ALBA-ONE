@@ -18,7 +18,7 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
-def _tenant_Audit_columns() -> list[sa.Column[object]]:
+def _tenant_audit_columns() -> list[sa.Column[object]]:
     """Shared tenant, language, synthetic marker, and timestamp columns."""
     return [
         sa.Column("tenant_id", sa.String(128), nullable=False, index=True),
@@ -59,7 +59,7 @@ def upgrade() -> None:
         sa.Column("role", sa.String(32), nullable=False, server_default="analyst"),
         sa.Column("department", sa.String(128), nullable=False, server_default="operations"),
         sa.Column("permissions", sa.JSON(), nullable=False),
-        *_tenant_Audit_columns(),
+        *_tenant_audit_columns(),
     )
 
     op.create_table(
@@ -76,7 +76,7 @@ def upgrade() -> None:
         sa.Column("risks", sa.JSON(), nullable=False),
         sa.Column("cited_hypothesis_ids", sa.JSON(), nullable=False),
         sa.Column("context_json", sa.JSON(), nullable=False),
-        *_tenant_Audit_columns(),
+        *_tenant_audit_columns(),
     )
 
     op.create_table(
@@ -93,7 +93,7 @@ def upgrade() -> None:
         sa.Column("risks", sa.JSON(), nullable=False),
         sa.Column("confidence_score", sa.Float(), nullable=False),
         sa.Column("confidence_json", sa.JSON(), nullable=False),
-        *_tenant_Audit_columns(),
+        *_tenant_audit_columns(),
     )
 
     op.create_table(
@@ -111,7 +111,7 @@ def upgrade() -> None:
             "requires_approval", sa.Boolean(), nullable=False, server_default=sa.text("false")
         ),
         sa.Column("latency_ms", sa.Float(), nullable=False, server_default="0"),
-        *_tenant_Audit_columns(),
+        *_tenant_audit_columns(),
     )
 
     op.create_table(
@@ -124,7 +124,7 @@ def upgrade() -> None:
         sa.Column("action", sa.String(32), nullable=False),
         sa.Column("reason", sa.Text(), nullable=False),
         sa.Column("edited_conditions", sa.JSON(), nullable=False),
-        *_tenant_Audit_columns(),
+        *_tenant_audit_columns(),
     )
 
     op.create_table(
@@ -137,7 +137,7 @@ def upgrade() -> None:
         sa.Column("variance_reason", sa.Text(), nullable=False),
         sa.Column("reviewed_by", sa.String(128), sa.ForeignKey("users.id"), nullable=False),
         sa.Column("writeback_chunk_id", sa.String(128), nullable=True),
-        *_tenant_Audit_columns(),
+        *_tenant_audit_columns(),
     )
 
     op.create_table(
@@ -150,7 +150,7 @@ def upgrade() -> None:
         sa.Column("action", sa.String(32), nullable=False, index=True),
         sa.Column("policy", sa.String(128), nullable=False),
         sa.Column("details_json", sa.JSON(), nullable=False),
-        *_tenant_Audit_columns(),
+        *_tenant_audit_columns(),
     )
 
     op.create_table(
@@ -169,7 +169,7 @@ def upgrade() -> None:
         sa.Column("latency_ms", sa.Float(), nullable=False, server_default="0"),
         sa.Column("cache_hit", sa.Boolean(), nullable=False, server_default=sa.text("false")),
         sa.Column("error", sa.Text(), nullable=True),
-        *_tenant_Audit_columns(),
+        *_tenant_audit_columns(),
     )
 
     op.create_table(
@@ -182,7 +182,7 @@ def upgrade() -> None:
         sa.Column("acl_tags", sa.JSON(), nullable=False),
         sa.Column("content_hash", sa.String(64), nullable=False),
         sa.Column("metadata_json", sa.JSON(), nullable=False),
-        *_tenant_Audit_columns(),
+        *_tenant_audit_columns(),
     )
 
     op.create_table(
@@ -202,7 +202,7 @@ def upgrade() -> None:
         sa.Column("entity_ids", sa.JSON(), nullable=False),
         sa.Column("acl_tags", sa.JSON(), nullable=False),
         sa.Column("pinecone_vector_id", sa.String(128), nullable=True),
-        *_tenant_Audit_columns(),
+        *_tenant_audit_columns(),
     )
 
     op.create_table(
@@ -215,7 +215,7 @@ def upgrade() -> None:
         sa.Column("allow_draft", sa.Boolean(), nullable=False, server_default=sa.text("false")),
         sa.Column("metrics_json", sa.JSON(), nullable=False),
         sa.Column("passed", sa.Boolean(), nullable=False, server_default=sa.text("false")),
-        *_tenant_Audit_columns(),
+        *_tenant_audit_columns(),
     )
 
 

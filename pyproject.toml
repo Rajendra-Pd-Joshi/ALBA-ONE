@@ -16,7 +16,27 @@ src = ["apps/api/src", "apps/api/tests", "evals", "redteam"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "N", "SIM", "RUF"]
-ignore = ["E501"]
+# E501: long JP/EN strings and URLs; formatter still bounds code layout.
+# RUF001/002/003: ambiguous-unicode checks flag intentional Japanese
+# full-width punctuation (、。：etc.) in JP UI strings, docstrings and comments.
+ignore = ["E501", "RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI dependency injection is declared via Depends()/require_role() calls
+# in parameter defaults by design; these return immutable dependency markers.
+extend-immutable-calls = ["fastapi.Depends", "alba_one.core.tenancy.require_role"]
+
+[tool.ruff.lint.per-file-ignores]
+# Test/eval/redteam modules load a _bootstrap helper (sys.path setup) before
+# importing alba_one, so imports cannot all sit at the top of the file.
+"apps/api/tests/**/*.py" = ["E402"]
+"evals/**/*.py" = ["E402"]
+"redteam/**/*.py" = ["E402"]
+"scripts/**/*.py" = ["E402"]
+# Bedrock client protocol mirrors the AWS boto3 ApplyGuardrail parameter
+# names (guardrailIdentifier/guardrailVersion) so the fake and the real
+# client are drop-in interchangeable.
+"apps/api/src/alba_one/guardrails/bedrock.py" = ["N803"]
 
 [tool.mypy]
 python_version = "3.12"

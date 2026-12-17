@@ -8,10 +8,10 @@ Refuses `"status": "draft"` items unless `--allow-draft` is passed.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
 import json
-from pathlib import Path
 import sys
+from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -78,7 +78,9 @@ def evaluate_end_to_end(*, allow_draft: bool = False) -> dict[str, Any]:
             reviewer_id="usr_reviewer_03",
             payload={
                 "actual_kpis": item["actual_kpis"],
-                "hypothesis_outcomes": {"H1": {"label": item["outcome_label"], "rationale": "Verified in prod."}},
+                "hypothesis_outcomes": {
+                    "H1": {"label": item["outcome_label"], "rationale": "Verified in prod."}
+                },
                 "variance_reason": "Within predicted scenario bounds.",
             },
         )
@@ -110,7 +112,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ALBA ONE Phase 7 End-to-End Evaluation")
     parser.add_argument("--allow-draft", action="store_true")
     args = parser.parse_args(argv)
-    print(json.dumps(evaluate_end_to_end(allow_draft=args.allow_draft), ensure_ascii=False, indent=2))
+    print(
+        json.dumps(evaluate_end_to_end(allow_draft=args.allow_draft), ensure_ascii=False, indent=2)
+    )
     return 0
 
 

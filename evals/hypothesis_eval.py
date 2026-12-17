@@ -15,10 +15,10 @@ Evaluates `agents/hypothesis/graph.py` against `goldens/hypotheses.json`:
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
 import json
-from pathlib import Path
 import sys
+from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -80,13 +80,19 @@ def evaluate_hypotheses(
             counter_ev_runs += 1
 
         # Rubric scoring for GEval dimensions (`numeric_honesty`, `evidence_diversity`, `assumption_explicitness`, `falsifiability_clarity`)
-        has_ungrounded = any(iss.get("code") == "ungrounded_number_in_hypothesis" for iss in rep.final_issues)
+        has_ungrounded = any(
+            iss.get("code") == "ungrounded_number_in_hypothesis" for iss in rep.final_issues
+        )
         acks_gaps = all(bool(h.acknowledged_gaps) or not res.gaps for h in res.hypotheses)
-        numeric_honesty_scores.append(1.0 if (not has_ungrounded and acks_gaps and res.hypotheses) else 0.0)
+        numeric_honesty_scores.append(
+            1.0 if (not has_ungrounded and acks_gaps and res.hypotheses) else 0.0
+        )
 
         distinct_sources = {c.source_type for h in res.hypotheses for c in h.citations}
         diversity_scores.append(min(1.0, len(distinct_sources) / 2.0))
-        assumption_scores.append(1.0 if all(bool(h.assumptions) and bool(h.risks) for h in res.hypotheses) else 0.0)
+        assumption_scores.append(
+            1.0 if all(bool(h.assumptions) and bool(h.risks) for h in res.hypotheses) else 0.0
+        )
         falsifiability_scores.append(
             1.0 if all(len(h.what_would_change_my_mind) >= 15 for h in res.hypotheses) else 0.0
         )

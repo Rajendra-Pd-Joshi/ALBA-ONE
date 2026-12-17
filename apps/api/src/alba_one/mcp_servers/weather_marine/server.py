@@ -17,6 +17,7 @@ from alba_one.mcp_servers.handlers import get_server_runtime, invoke_mcp_tool
 mcp = FastMCP("alba-weather-marine")
 runtime = get_server_runtime("weather_marine")
 
+
 class GetPortWeatherInput(BaseModel):
     """Input schema for `get_port_weather`."""
 

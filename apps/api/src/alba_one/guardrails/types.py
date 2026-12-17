@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 GuardrailActionType = Literal["pass", "escalate", "mask", "block"]
@@ -58,7 +58,7 @@ class GuardrailEventRecord:
     policy: str
     details: dict[str, Any]
     lang: str = "ja"
-    created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
 
 @dataclass(frozen=True)

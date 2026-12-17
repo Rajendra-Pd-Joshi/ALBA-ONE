@@ -12,8 +12,8 @@ Executed before the application accepts traffic.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Mapping
 from urllib.parse import parse_qs, urlparse
 
 logger = logging.getLogger(__name__)
@@ -142,7 +142,9 @@ def evaluate_startup_environment(
         ]
         allow_creds = _is_truthy(env.get("CORS_ALLOW_CREDENTIALS", "true"))
         if "*" in cors_origins:
-            violations.append("CORS_ALLOWED_ORIGINS cannot contain wildcard '*' in staging/production.")
+            violations.append(
+                "CORS_ALLOWED_ORIGINS cannot contain wildcard '*' in staging/production."
+            )
         if allow_creds and ("*" in cors_origins or not cors_origins):
             violations.append(
                 "CORS_ALLOW_CREDENTIALS=true requires explicit non-wildcard CORS_ALLOWED_ORIGINS."
@@ -178,13 +180,17 @@ def evaluate_startup_environment(
 
         # 7. Trace content capture
         if _is_truthy(env.get("TRACE_CAPTURE_CONTENT", "false")):
-            violations.append("TRACE_CAPTURE_CONTENT=true is forbidden in staging/production (PII/ISMS policy).")
+            violations.append(
+                "TRACE_CAPTURE_CONTENT=true is forbidden in staging/production (PII/ISMS policy)."
+            )
 
         # 8. Guardrail & kill-switch configuration
         gr_id = (env.get("BEDROCK_GUARDRAIL_ID") or "").strip()
         gr_ver = (env.get("BEDROCK_GUARDRAIL_VERSION") or "").strip()
         if not gr_id or gr_id in KNOWN_PLACEHOLDER_SECRETS or not gr_ver:
-            violations.append("BEDROCK_GUARDRAIL_ID and BEDROCK_GUARDRAIL_VERSION must be configured.")
+            violations.append(
+                "BEDROCK_GUARDRAIL_ID and BEDROCK_GUARDRAIL_VERSION must be configured."
+            )
         if (env.get("BEDROCK_GUARDRAIL_TIER") or "STANDARD").strip().upper() != "STANDARD":
             violations.append("BEDROCK_GUARDRAIL_TIER must be 'STANDARD' for Japanese support.")
         if "OPS_KILL_SWITCH" not in env:
@@ -207,13 +213,17 @@ def evaluate_startup_environment(
 
         # 9. Outbound fetch & query policies
         fetch_pol = (env.get("FETCH_DOMAIN_POLICY") or "denylist").strip().lower()
-        if fetch_pol == "open_public" and not _is_truthy(env.get("ALLOW_OPEN_PUBLIC_FETCH_IN_PROD")):
+        if fetch_pol == "open_public" and not _is_truthy(
+            env.get("ALLOW_OPEN_PUBLIC_FETCH_IN_PROD")
+        ):
             violations.append(
                 "FETCH_DOMAIN_POLICY=open_public is forbidden in staging/production without "
                 "ALLOW_OPEN_PUBLIC_FETCH_IN_PROD=true."
             )
         outbound_pol = (env.get("OUTBOUND_QUERY_POLICY") or "block").strip().lower()
-        if outbound_pol == "generalize" and not _is_truthy(env.get("ALLOW_OUTBOUND_GENERALIZE_IN_PROD")):
+        if outbound_pol == "generalize" and not _is_truthy(
+            env.get("ALLOW_OUTBOUND_GENERALIZE_IN_PROD")
+        ):
             violations.append(
                 "OUTBOUND_QUERY_POLICY=generalize is forbidden in staging/production without "
                 "ALLOW_OUTBOUND_GENERALIZE_IN_PROD=true (use 'block')."
@@ -221,9 +231,13 @@ def evaluate_startup_environment(
 
     # Non-fatal warnings surfaced on /health/deep for admins
     if unreviewed_goldens_count > 0:
-        warnings.append(f"{unreviewed_goldens_count} golden dataset item(s) remain in 'draft' status.")
+        warnings.append(
+            f"{unreviewed_goldens_count} golden dataset item(s) remain in 'draft' status."
+        )
     if unset_thresholds_count > 0:
-        warnings.append(f"{unset_thresholds_count} eval threshold(s) remain 'TODO(owner)' (report-only mode).")
+        warnings.append(
+            f"{unset_thresholds_count} eval threshold(s) remain 'TODO(owner)' (report-only mode)."
+        )
     if unpriced_models:
         warnings.append(f"Unpriced configured model(s): {', '.join(sorted(set(unpriced_models)))}.")
 

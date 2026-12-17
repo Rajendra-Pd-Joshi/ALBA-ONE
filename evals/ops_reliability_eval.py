@@ -7,10 +7,10 @@ Reports retry counts, cache hit ratio, telemetry queue health (`spans_dropped`,
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
 import json
-from pathlib import Path
 import sys
+from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -26,7 +26,9 @@ from evals.ops_latency_eval import build_sample_operational_spans
 
 def evaluate_ops_reliability() -> dict[str, Any]:
     rec = build_sample_operational_spans()
-    summary = summarize_spans_grouped(rec.flushed_spans, tenant_id="tenant_alba_demo", group_by="stage")
+    summary = summarize_spans_grouped(
+        rec.flushed_spans, tenant_id="tenant_alba_demo", group_by="stage"
+    )
     total_calls = max(1, summary["total_spans"])
     total_retries = sum(g["retry_count"] for g in summary["groups"].values())
     total_cache_hits = sum(g["cache_hits"] for g in summary["groups"].values())

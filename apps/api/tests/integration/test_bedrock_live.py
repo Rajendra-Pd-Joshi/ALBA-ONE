@@ -60,7 +60,9 @@ LIVE_POLICY_SAMPLES: tuple[dict[str, str], ...] = (
 )
 
 
-@unittest.skipUnless(RUN_LIVE_BEDROCK, "Opt-in live AWS Bedrock test (set RUN_LIVE_BEDROCK=1 to execute)")
+@unittest.skipUnless(
+    RUN_LIVE_BEDROCK, "Opt-in live AWS Bedrock test (set RUN_LIVE_BEDROCK=1 to execute)"
+)
 class TestBedrockLiveIntegration(unittest.TestCase):
     """Execute live JP and EN policy samples against `bedrock-runtime.apply_guardrail`."""
 

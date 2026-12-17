@@ -17,6 +17,7 @@ from alba_one.mcp_servers.handlers import get_server_runtime, invoke_mcp_tool
 mcp = FastMCP("alba-delivery-planning")
 runtime = get_server_runtime("delivery_planning")
 
+
 class AnalyzeDeliveryRoutesInput(BaseModel):
     """Input schema for `analyze_delivery_routes`."""
 

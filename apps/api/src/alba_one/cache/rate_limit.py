@@ -95,7 +95,9 @@ def build_rate_limit_key(
         if not subject_id or not subject_id.strip():
             raise ValueError(f"subject_id is required when scope='{scope}'.")
         return f"alba:rl:{scope}:{t_id}:{subject_id.strip()}"
-    raise ValueError(f"Unsupported rate limit scope '{scope}'. Must be 'tenant', 'user', or 'tool'.")
+    raise ValueError(
+        f"Unsupported rate limit scope '{scope}'. Must be 'tenant', 'user', or 'tool'."
+    )
 
 
 def evaluate_token_bucket_step(
@@ -124,7 +126,7 @@ def evaluate_token_bucket_step(
         return True, round(tokens - requested, 6), now, 0
 
     deficit = requested - tokens
-    retry_after = int(math.ceil(deficit / refill_rate))
+    retry_after = math.ceil(deficit / refill_rate)
     return False, round(tokens, 6), now, max(1, retry_after)
 
 
@@ -186,7 +188,7 @@ class TokenBucketRateLimiter:
                 now=now,
                 requested=requested,
             )
-            ttl = max(60, int(math.ceil((capacity / refill_rate) * 2)))
+            ttl = max(60, math.ceil((capacity / refill_rate) * 2))
             self._redis.hset(key, mapping={"tokens": str(new_tokens), "last_refill": str(new_last)})
             self._redis.expire(key, ttl)
             return RateLimitDecision(

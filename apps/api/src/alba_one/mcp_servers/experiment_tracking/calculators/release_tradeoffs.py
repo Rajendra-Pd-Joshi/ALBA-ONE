@@ -10,8 +10,8 @@ Per Phase 6 User Answer 3:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 import math
+from collections.abc import Sequence
 
 from alba_one.mcp_servers.calculators_base import (
     LEGAL_DISCLAIMER_EN,

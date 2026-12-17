@@ -8,9 +8,12 @@ environment without `fakeredis` pre-installed, while testing the exact same
 
 from __future__ import annotations
 
-import importlib.util as _ilu, pathlib as _pl, sys as _sys
-_spec = _ilu.spec_from_file_location('_bootstrap', _pl.Path(__file__).with_name('_bootstrap.py'))
-_mod = _ilu.module_from_spec(_spec); _spec.loader.exec_module(_mod)
+import importlib.util as _ilu
+import pathlib as _pl
+
+_spec = _ilu.spec_from_file_location("_bootstrap", _pl.Path(__file__).with_name("_bootstrap.py"))
+_mod = _ilu.module_from_spec(_spec)
+_spec.loader.exec_module(_mod)
 
 import unittest
 from typing import Any
@@ -109,9 +112,15 @@ class TestCacheAndRateLimit(unittest.TestCase):
         )
 
     def test_never_cache_hitl_or_side_effecting_tool_results(self) -> None:
-        self.assertTrue(should_cache_llm_call(is_hitl_response=False, has_side_effecting_tools=False))
-        self.assertFalse(should_cache_llm_call(is_hitl_response=True, has_side_effecting_tools=False))
-        self.assertFalse(should_cache_llm_call(is_hitl_response=False, has_side_effecting_tools=True))
+        self.assertTrue(
+            should_cache_llm_call(is_hitl_response=False, has_side_effecting_tools=False)
+        )
+        self.assertFalse(
+            should_cache_llm_call(is_hitl_response=True, has_side_effecting_tools=False)
+        )
+        self.assertFalse(
+            should_cache_llm_call(is_hitl_response=False, has_side_effecting_tools=True)
+        )
 
         client = _make_redis_client()
         cache = ExactMatchLLMCache(client, ttl_seconds=3600)

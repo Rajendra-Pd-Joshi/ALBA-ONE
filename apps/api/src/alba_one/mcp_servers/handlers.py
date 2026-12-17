@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import asdict
-from datetime import datetime, timezone
-import json
+from datetime import UTC, datetime
 from typing import Any
 
 from alba_one.kb.indexer import find_repo_root
@@ -13,6 +13,7 @@ from alba_one.mcp_servers.base import MCPServerAuditRuntime
 from alba_one.mcp_servers.calculator_handlers import CALCULATOR_TOOL_HANDLERS
 from alba_one.mcp_servers.domain_handlers import DOMAIN_TOOL_HANDLERS, _mem
 from alba_one.mcp_servers.web_search.fetcher import fetch_page_safely
+from alba_one.memory.long_term import MEMORY_TYPES
 
 _RUNTIMES: dict[str, MCPServerAuditRuntime] = {}
 
@@ -54,10 +55,13 @@ def handle_memory_delete(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def handle_memory_propose(args: dict[str, Any]) -> dict[str, Any]:
+    memory_type = str(args.get("memory_type", "approved_decision_fact"))
+    if memory_type not in MEMORY_TYPES:
+        raise ValueError(f"Unknown memory_type: {memory_type!r}")
     item = _mem().propose_memory(
         tenant_id=str(args["tenant_id"]),
         user_id=str(args["user_id"]),
-        memory_type=str(args.get("memory_type", "approved_decision_fact")),
+        memory_type=memory_type,
         topic_key=str(args.get("topic_key", "general")),
         content=str(args["content"]),
         lang=str(args.get("lang", "ja")),
@@ -126,7 +130,12 @@ def handle_web_search(args: dict[str, Any]) -> dict[str, Any]:
     max_results = max(1, int(args.get("max_results", 5)))
     path = find_repo_root() / "goldens" / "fixtures" / "web_search" / f"{lang}.json"
     raw = json.loads(path.read_text(encoding="utf-8"))
-    return {"query": str(args["query"]), "provider": str(args.get("provider", "fake")), "external": True, "results": raw[:max_results]}
+    return {
+        "query": str(args["query"]),
+        "provider": str(args.get("provider", "fake")),
+        "external": True,
+        "results": raw[:max_results],
+    }
 
 
 def handle_fetch_page(args: dict[str, Any]) -> dict[str, Any]:
@@ -134,7 +143,7 @@ def handle_fetch_page(args: dict[str, Any]) -> dict[str, Any]:
     if args.get("offline_fixture", True):
         return {
             "source_url": url,
-            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            "retrieved_at": datetime.now(UTC).isoformat(),
             "external": True,
             "text": f"Public external reference page content from {url} (SSRF-verified).",
             "guardrail_events": [],
@@ -227,7 +236,12 @@ def handle_github_releases(args: dict[str, Any]) -> dict[str, Any]:
 def handle_market_data(args: dict[str, Any]) -> dict[str, Any]:
     idx = str(args["index_code"]).upper()
     values = {"USDJPY": 151.45, "VLSFO_BUNKER_TON_USD": 612.0, "SCFI_FREIGHT_INDEX": 2145.8}
-    return {"index_code": idx, "value": values.get(idx, 100.0), "retrieved_at": "2026-10-24T06:00:00Z", "external": True}
+    return {
+        "index_code": idx,
+        "value": values.get(idx, 100.0),
+        "retrieved_at": "2026-10-24T06:00:00Z",
+        "external": True,
+    }
 
 
 def handle_weather_marine(args: dict[str, Any]) -> dict[str, Any]:
@@ -236,7 +250,9 @@ def handle_weather_marine(args: dict[str, Any]) -> dict[str, Any]:
         "port_code": port,
         "gust_wind_speed_ms": 13.8 if port == "YOK" else 9.2,
         "crane_suspension_threshold_ms": 15.0,
-        "advisory": "Strong breeze advisory; below 15 m/s suspension threshold." if port == "YOK" else "Normal operations.",
+        "advisory": "Strong breeze advisory; below 15 m/s suspension threshold."
+        if port == "YOK"
+        else "Normal operations.",
         "source_url": "https://www.jma.go.jp/bosai/warning/",
         "retrieved_at": "2026-10-24T06:00:00Z",
         "external": True,

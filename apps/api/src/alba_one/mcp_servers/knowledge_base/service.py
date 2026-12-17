@@ -15,12 +15,12 @@ from dataclasses import asdict
 from typing import Any
 
 from alba_one.kb.fts import score_fts_match
-from alba_one.kb.indexer import KnowledgeBaseIndexer, build_default_demo_kb
+from alba_one.kb.indexer import IndexingReport, KnowledgeBaseIndexer, build_default_demo_kb
 from alba_one.kb.ontology_logic import OntologyCatalog
 
 
 def _cosine_similarity(a: list[float], b: list[float]) -> float:
-    dot = sum(x * y for x, y in zip(a, b))
+    dot = sum(x * y for x, y in zip(a, b, strict=False))
     na = math.sqrt(sum(x * x for x in a)) or 1.0
     nb = math.sqrt(sum(y * y for y in b)) or 1.0
     return max(0.0, min(1.0, (dot / (na * nb) + 1.0) / 2.0))
@@ -39,7 +39,7 @@ class KnowledgeBaseService:
     def __init__(self, indexer: KnowledgeBaseIndexer, ontology: OntologyCatalog) -> None:
         self.indexer = indexer
         self.ontology = ontology
-        self._last_report = None
+        self._last_report: IndexingReport | None = None
 
     @classmethod
     def create_demo_default(cls) -> KnowledgeBaseService:
@@ -143,7 +143,9 @@ class KnowledgeBaseService:
     ) -> list[dict[str, Any]]:
         """List business entities in the tenant's ontology filtered by the caller's ACL tags."""
         if tenant_id != self.ontology.tenant_id:
-            raise PermissionError(f"Tenant mismatch: expected '{self.ontology.tenant_id}', got '{tenant_id}'.")
+            raise PermissionError(
+                f"Tenant mismatch: expected '{self.ontology.tenant_id}', got '{tenant_id}'."
+            )
         allowed_acl = _caller_acl_tags(caller_role)
         specs = self.ontology.filter_entities_for_acl(allowed_acl)
         return [asdict(s) for s in specs]
@@ -157,7 +159,9 @@ class KnowledgeBaseService:
     ) -> dict[str, Any]:
         """Return ontology definition and active chunk count for a single business entity type."""
         if tenant_id != self.ontology.tenant_id:
-            raise PermissionError(f"Tenant mismatch: expected '{self.ontology.tenant_id}', got '{tenant_id}'.")
+            raise PermissionError(
+                f"Tenant mismatch: expected '{self.ontology.tenant_id}', got '{tenant_id}'."
+            )
         spec = self.ontology.entities.get(entity_type)
         if spec is None:
             raise KeyError(f"Entity type '{entity_type}' not found in ontology.")

@@ -17,6 +17,7 @@ from alba_one.mcp_servers.handlers import get_server_runtime, invoke_mcp_tool
 mcp = FastMCP("alba-benchmark-registry")
 runtime = get_server_runtime("benchmark_registry")
 
+
 class GetBenchmarkResultsInput(BaseModel):
     """Input schema for `get_benchmark_results`."""
 

@@ -15,8 +15,8 @@ import unicodedata
 from collections import Counter
 
 try:
-    from sudachipy import dictionary as _sudachi_dict  # type: ignore[import-not-found]
-    from sudachipy import tokenizer as _sudachi_tok  # type: ignore[import-not-found]
+    from sudachipy import dictionary as _sudachi_dict
+    from sudachipy import tokenizer as _sudachi_tok
 
     _SUDACHI_TOKENIZER = _sudachi_dict.Dictionary().create()
     _SUDACHI_MODE = _sudachi_tok.Tokenizer.SplitMode.C
@@ -40,8 +40,16 @@ def tokenize_for_fts(text: str) -> list[str]:
 
     if HAS_SUDACHI and _SUDACHI_TOKENIZER is not None:
         morphemes = _SUDACHI_TOKENIZER.tokenize(normalized, _SUDACHI_MODE)
-        tokens = [m.normalized_form().strip() for m in morphemes if m.surface().strip()]
-        return [t for t in tokens if len(t) > 1 or t.isalnum()]
+        sudachi_tokens = [m.normalized_form().strip() for m in morphemes if m.surface().strip()]
+        result_tokens = [t for t in sudachi_tokens if len(t) > 1 or t.isalnum()]
+        # Sudachi splits ASCII identifiers (TYO-OI-B3 -> tyo oi b 3); preserve
+        # the whole identifier as an additional token so exact code lookup
+        # (berth/vessel/route codes) works in FTS.
+        for match in _ASCII_TOKEN_RE.finditer(normalized):
+            ident = match.group(0).strip(".-")
+            if ident and any(sep in ident for sep in "-._@") and ident not in result_tokens:
+                result_tokens.append(ident)
+        return result_tokens
 
     tokens: list[str] = []
     # 1. Extract all ASCII/alphanumeric codes & English words

@@ -17,6 +17,7 @@ from alba_one.mcp_servers.handlers import get_server_runtime, invoke_mcp_tool
 mcp = FastMCP("alba-decision-history")
 runtime = get_server_runtime("decision_history")
 
+
 class SearchSimilarDecisionsInput(BaseModel):
     """Input schema for `search_similar_decisions`."""
 

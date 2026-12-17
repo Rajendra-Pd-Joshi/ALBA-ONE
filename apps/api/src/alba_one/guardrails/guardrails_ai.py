@@ -35,7 +35,11 @@ def validate_words_and_competitors_jp_en(
 ) -> GuardrailResult:
     """Fallback validator for Japanese & English forbidden words / competitor rules."""
     normalized = unicodedata.normalize("NFKC", text or "").lower()
-    matched = [term for term in forbidden_terms if unicodedata.normalize("NFKC", term).lower() in normalized]
+    matched = [
+        term
+        for term in forbidden_terms
+        if unicodedata.normalize("NFKC", term).lower() in normalized
+    ]
     if matched:
         return build_guardrail_result(
             layer=layer,

@@ -17,7 +17,7 @@ Per Phase 7 User Answer 2:
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 
 from alba_one.agents.decision_state import DecisionStateType, transition_decision_state
@@ -38,7 +38,7 @@ class OutboxResumeRow:
     status: OutboxStatusType = "pending"
     attempt_count: int = 0
     last_error: str | None = None
-    created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     completed_at: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -70,7 +70,7 @@ class InMemoryCheckpointSaver(CheckpointResumePort):
             "thread_id": thread_id,
             "approval_id": resume_payload.get("approval_id"),
             "action": resume_payload.get("action"),
-            "resumed_at": datetime.now(timezone.utc).isoformat(),
+            "resumed_at": datetime.now(UTC).isoformat(),
         }
         self.resumed_threads[thread_id] = record
         return record
@@ -120,12 +120,14 @@ def process_outbox_row(
             decision_record["state"] = new_state
             decision_record["evidence_loops_used"] = new_loops
         row.status = "completed"
-        row.completed_at = datetime.now(timezone.utc).isoformat()
+        row.completed_at = datetime.now(UTC).isoformat()
         row.last_error = None
         return True
     except Exception as exc:
         row.status = "failed_retryable"
         row.last_error = str(exc)
         if alert_counter is not None:
-            alert_counter["outbox_resume_failures"] = alert_counter.get("outbox_resume_failures", 0) + 1
+            alert_counter["outbox_resume_failures"] = (
+                alert_counter.get("outbox_resume_failures", 0) + 1
+            )
         return False

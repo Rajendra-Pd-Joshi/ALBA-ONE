@@ -125,7 +125,7 @@ def extract_documents_from_seed_snapshot(
         raise PermissionError(
             f"Seed tenant '{tenant_id}' does not match ontology tenant '{ontology.tenant_id}'."
         )
-    if incremental_since and "2026-10-24T09:00:00+09:00" <= incremental_since:
+    if incremental_since and incremental_since >= "2026-10-24T09:00:00+09:00":
         return []
 
     ent = ontology.entities

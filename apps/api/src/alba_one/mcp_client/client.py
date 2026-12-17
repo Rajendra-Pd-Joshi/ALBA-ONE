@@ -11,10 +11,10 @@ Provides:
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
 import json
 import os
 import sys
+from collections.abc import Sequence
 from typing import Any
 
 from alba_one.guardrails.tool_layer import TOOL_CATALOG
@@ -79,7 +79,11 @@ def build_multiserver_mcp_config(
 ) -> dict[str, dict[str, Any]]:
     """Build the connection dict consumed by `langchain_mcp_adapters.client.MultiServerMCPClient`."""
     registry = load_mcp_registry()
-    allowed_servers = set(AGENT_TOOL_ALLOWLISTS.get(agent_role, registry.keys())) if agent_role else set(registry.keys())
+    allowed_servers = (
+        set(AGENT_TOOL_ALLOWLISTS.get(agent_role, registry.keys()))
+        if agent_role
+        else set(registry.keys())
+    )
     bearer = os.getenv("MCP_BEARER_TOKEN", "dev-mcp-token")
 
     config: dict[str, dict[str, Any]] = {}
@@ -113,7 +117,11 @@ def discover_registered_tools(
 ) -> list[dict[str, Any]]:
     """Return all registered MCP tools across the 22 servers with their server metadata and class."""
     registry: dict[str, MCPServerRegistryEntry] = load_mcp_registry()
-    allowed_servers = set(AGENT_TOOL_ALLOWLISTS.get(agent_role, registry.keys())) if agent_role else set(registry.keys())
+    allowed_servers = (
+        set(AGENT_TOOL_ALLOWLISTS.get(agent_role, registry.keys()))
+        if agent_role
+        else set(registry.keys())
+    )
 
     discovered: list[dict[str, Any]] = []
     for (server_name, tool_name), spec in TOOL_CATALOG.items():
@@ -205,9 +213,15 @@ class MCPExternalSearchAdapter(ExternalSearchPort):
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entrypoint: `uv run python -m alba_one.mcp_client.client --list-tools`."""
     parser = argparse.ArgumentParser(description="ALBA ONE MCP Client Tool Discovery CLI")
-    parser.add_argument("--list-tools", action="store_true", help="Print all discovered MCP tools with server and class")
+    parser.add_argument(
+        "--list-tools",
+        action="store_true",
+        help="Print all discovered MCP tools with server and class",
+    )
     parser.add_argument("--agent", default=None, help="Filter tools by agent role allowlist")
-    parser.add_argument("--profile", default=None, help="Filter tools by compose profile (core|domain|external|all)")
+    parser.add_argument(
+        "--profile", default=None, help="Filter tools by compose profile (core|domain|external|all)"
+    )
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     args = parser.parse_args(argv)
 
@@ -216,7 +230,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps({"tool_count": len(tools), "tools": tools}, ensure_ascii=False, indent=2))
         return 0
 
-    print(f"ALBA ONE MCP Client — Discovered {len(tools)} tools across {len({t['mcp_server'] for t in tools})} servers:")
+    print(
+        f"ALBA ONE MCP Client — Discovered {len(tools)} tools across {len({t['mcp_server'] for t in tools})} servers:"
+    )
     print(f"{'SERVER':<22} {'TOOL':<32} {'CLASS':<10} {'PROFILE':<10} {'PORT':<6} REQUIRED_ARGS")
     print("-" * 105)
     for t in tools:

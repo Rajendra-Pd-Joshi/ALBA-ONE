@@ -16,14 +16,13 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     PYTHONDONTWRITEBYTECODE=1
 
-COPY pyproject.toml /build/pyproject.toml
+COPY pyproject.toml uv.lock README.md /build/
 COPY apps/api/pyproject.toml /build/apps/api/pyproject.toml
 COPY apps/api/src /build/apps/api/src
 
 # Optional BuildKit secret mount for private package indexes (never passed via ARG/ENV)
 RUN --mount=type=secret,id=pip_index_url,required=false \
-    uv venv /opt/venv && \
-    uv pip install --python /opt/venv/bin/python --no-cache "/build/apps/api"
+    UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --frozen --no-dev --no-editable --package alba-one --no-cache
 
 FROM ${PYTHON_RUNTIME_IMAGE} AS runtime
 ARG APP_VERSION=1.0.0

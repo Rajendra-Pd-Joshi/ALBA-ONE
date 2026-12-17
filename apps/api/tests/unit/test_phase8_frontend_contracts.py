@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 _BOOTSTRAP = Path(__file__).resolve().parent / "_bootstrap.py"
 if _BOOTSTRAP.is_file():
@@ -81,8 +81,15 @@ class TestPhase8FrontendContracts(unittest.TestCase):
         self.assertEqual(en["action_bar"]["request_more_evidence"], "Request more evidence")
 
     def test_openapi_schema_dts_and_mocks_match_backend_enums_and_states(self) -> None:
-        schema_dts = (self.web_dir / "src" / "lib" / "api" / "schema.d.ts").read_text(encoding="utf-8")
-        for verdict in ("recommend_approve", "recommend_approve_with_conditions", "recommend_reject", "needs_more_info"):
+        schema_dts = (self.web_dir / "src" / "lib" / "api" / "schema.d.ts").read_text(
+            encoding="utf-8"
+        )
+        for verdict in (
+            "recommend_approve",
+            "recommend_approve_with_conditions",
+            "recommend_reject",
+            "needs_more_info",
+        ):
             self.assertIn(f'"{verdict}"', schema_dts)
         for action in ("approve", "approve_with_conditions", "reject", "request_more_evidence"):
             self.assertIn(f'"{action}"', schema_dts)
@@ -90,7 +97,12 @@ class TestPhase8FrontendContracts(unittest.TestCase):
             self.assertIn(f'"{st}"', schema_dts)
 
         mocks_ts = (self.web_dir / "src" / "lib" / "api" / "mocks.ts").read_text(encoding="utf-8")
-        for required_fixture in ("dec_mock_gates_ja", "dec_mock_no_hypotheses", "dec_mock_guardrail_blocked", "out_mock_01"):
+        for required_fixture in (
+            "dec_mock_gates_ja",
+            "dec_mock_no_hypotheses",
+            "dec_mock_guardrail_blocked",
+            "out_mock_01",
+        ):
             self.assertIn(required_fixture, mocks_ts)
 
     def test_production_build_mock_guard_and_workspace_layout_order(self) -> None:
@@ -98,7 +110,9 @@ class TestPhase8FrontendContracts(unittest.TestCase):
         self.assertIn("assertProductionBuildRejectsMocks", next_cfg)
         self.assertIn("NEXT_PUBLIC_USE_MOCKS", next_cfg)
 
-        ws_tsx = (self.web_dir / "src" / "components" / "decision" / "DecisionWorkspace.tsx").read_text(encoding="utf-8")
+        ws_tsx = (
+            self.web_dir / "src" / "components" / "decision" / "DecisionWorkspace.tsx"
+        ).read_text(encoding="utf-8")
         idx_summary = ws_tsx.index("ai-recommendation-heading")
         idx_gates = ws_tsx.index("gates-banner-heading")
         idx_table = ws_tsx.index("<ComparisonTable")

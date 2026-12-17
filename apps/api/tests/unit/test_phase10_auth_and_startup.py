@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import math
-import subprocess
 import unittest
 from pathlib import Path
 from typing import Any
@@ -30,19 +29,42 @@ from alba_one.core.tenancy_logic import resolve_auth_claims
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
+
 def _int_to_b64url(val: int, length: int | None = None) -> str:
     byte_len = length or max(1, (val.bit_length() + 7) // 8)
     return _b64url_encode(val.to_bytes(byte_len, "big"))
 
+
 def _make_rsa_jwk(priv_key: rsa.RSAPrivateKey, kid: str) -> dict[str, Any]:
     nums = priv_key.public_key().public_numbers()
-    return {"kty": "RSA", "use": "sig", "alg": "RS256", "kid": kid, "n": _int_to_b64url(nums.n), "e": _int_to_b64url(nums.e)}
+    return {
+        "kty": "RSA",
+        "use": "sig",
+        "alg": "RS256",
+        "kid": kid,
+        "n": _int_to_b64url(nums.n),
+        "e": _int_to_b64url(nums.e),
+    }
+
 
 def _make_ec_jwk(priv_key: ec.EllipticCurvePrivateKey, kid: str) -> dict[str, Any]:
     nums = priv_key.public_key().public_numbers()
-    return {"kty": "EC", "crv": "P-256", "use": "sig", "alg": "ES256", "kid": kid, "x": _int_to_b64url(nums.x, 32), "y": _int_to_b64url(nums.y, 32)}
+    return {
+        "kty": "EC",
+        "crv": "P-256",
+        "use": "sig",
+        "alg": "ES256",
+        "kid": kid,
+        "x": _int_to_b64url(nums.x, 32),
+        "y": _int_to_b64url(nums.y, 32),
+    }
 
-def _sign_jws(header: dict[str, Any], payload: dict[str, Any], priv_key: rsa.RSAPrivateKey | ec.EllipticCurvePrivateKey | bytes) -> str:
+
+def _sign_jws(
+    header: dict[str, Any],
+    payload: dict[str, Any],
+    priv_key: rsa.RSAPrivateKey | ec.EllipticCurvePrivateKey | bytes,
+) -> str:
     h_b64 = _b64url_encode(json.dumps(header, separators=(",", ":")).encode("utf-8"))
     p_b64 = _b64url_encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
     signing_input = f"{h_b64}.{p_b64}".encode("ascii")
@@ -58,6 +80,7 @@ def _sign_jws(header: dict[str, Any], payload: dict[str, Any], priv_key: rsa.RSA
     else:
         sig = b"forged-hmac-signature"
     return f"{h_b64}.{p_b64}.{_b64url_encode(sig)}"
+
 
 def _valid_prod_env() -> dict[str, str]:
     return {
@@ -88,6 +111,7 @@ def _valid_prod_env() -> dict[str, str]:
         "OUTBOUND_QUERY_POLICY": "block",
     }
 
+
 class TestPhase10OIDCAndJWKS(unittest.TestCase):
     """Tests for RS256/ES256 JWT verification, JWKS rate-limiting/stale fallback, and claim mapping."""
 
@@ -95,7 +119,9 @@ class TestPhase10OIDCAndJWKS(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.rsa_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         cls.ec_key = ec.generate_private_key(ec.SECP256R1())
-        cls.jwks_doc = {"keys": [_make_rsa_jwk(cls.rsa_key, "kid-rsa-1"), _make_ec_jwk(cls.ec_key, "kid-ec-1")]}
+        cls.jwks_doc = {
+            "keys": [_make_rsa_jwk(cls.rsa_key, "kid-rsa-1"), _make_ec_jwk(cls.ec_key, "kid-ec-1")]
+        }
         cls.cfg = OIDCConfig(
             issuer="https://idp.albaconnect.co.jp",
             audience="api://alba-one",
@@ -129,8 +155,12 @@ class TestPhase10OIDCAndJWKS(unittest.TestCase):
             "nbf": int(now - 60),
             "exp": int(now + 600),
         }
-        rsa_tok = _sign_jws({"alg": "RS256", "kid": "kid-rsa-1", "typ": "JWT"}, base_claims, self.rsa_key)
-        ec_tok = _sign_jws({"alg": "ES256", "kid": "kid-ec-1", "typ": "JWT"}, base_claims, self.ec_key)
+        rsa_tok = _sign_jws(
+            {"alg": "RS256", "kid": "kid-rsa-1", "typ": "JWT"}, base_claims, self.rsa_key
+        )
+        ec_tok = _sign_jws(
+            {"alg": "ES256", "kid": "kid-ec-1", "typ": "JWT"}, base_claims, self.ec_key
+        )
         c1 = verifier.verify_access_token(rsa_tok, now=now)
         c2 = verifier.verify_access_token(ec_tok, now=now)
         self.assertEqual(c1["sub"], "user_approver_01")
@@ -140,7 +170,15 @@ class TestPhase10OIDCAndJWKS(unittest.TestCase):
     def test_rejects_none_hmac_expired_wrong_iss_aud_and_id_token(self) -> None:
         verifier, _ = self._make_verifier()
         now = 1_700_000_000.0
-        valid = {"iss": "https://idp.albaconnect.co.jp", "aud": "api://alba-one", "sub": "u1", "tenant_id": "t1", "roles": ["analyst"], "iat": int(now - 10), "exp": int(now + 300)}
+        valid = {
+            "iss": "https://idp.albaconnect.co.jp",
+            "aud": "api://alba-one",
+            "sub": "u1",
+            "tenant_id": "t1",
+            "roles": ["analyst"],
+            "iat": int(now - 10),
+            "exp": int(now + 300),
+        }
         for hdr, claims, key in [
             ({"alg": "none", "kid": "kid-rsa-1"}, valid, b""),
             ({"alg": "HS256", "kid": "kid-rsa-1"}, valid, b"secret"),
@@ -163,21 +201,36 @@ class TestPhase10OIDCAndJWKS(unittest.TestCase):
 
         verifier, _ = self._make_verifier(_fetcher)
         now = 1_700_000_000.0
-        claims = {"iss": "https://idp.albaconnect.co.jp", "aud": "api://alba-one", "sub": "u1", "tenant_id": "t1", "roles": ["analyst"], "iat": int(now), "exp": int(now + 900)}
+        claims = {
+            "iss": "https://idp.albaconnect.co.jp",
+            "aud": "api://alba-one",
+            "sub": "u1",
+            "tenant_id": "t1",
+            "roles": ["analyst"],
+            "iat": int(now),
+            "exp": int(now + 900),
+        }
         good_tok = _sign_jws({"alg": "RS256", "kid": "kid-rsa-1"}, claims, self.rsa_key)
         verifier.verify_access_token(good_tok, now=now)
         self.assertEqual(fetch_count, 1)
 
         for i in range(5):
             with self.assertRaises(AlbaError):
-                verifier.verify_access_token(_sign_jws({"alg": "RS256", "kid": f"rnd-{i}"}, claims, self.rsa_key), now=now + 5)
+                verifier.verify_access_token(
+                    _sign_jws({"alg": "RS256", "kid": f"rnd-{i}"}, claims, self.rsa_key),
+                    now=now + 5,
+                )
         self.assertEqual(fetch_count, 1)
 
         should_fail = True
         verifier.verify_access_token(good_tok, now=now + 400)
         self.assertEqual(verifier.jwks_cache.stale_fallback_alert_count, 1)
 
-        late_tok = _sign_jws({"alg": "RS256", "kid": "kid-rsa-1"}, {**claims, "iat": int(now + 4000), "exp": int(now + 4300)}, self.rsa_key)
+        late_tok = _sign_jws(
+            {"alg": "RS256", "kid": "kid-rsa-1"},
+            {**claims, "iat": int(now + 4000), "exp": int(now + 4300)},
+            self.rsa_key,
+        )
         with self.assertRaises(AlbaError) as ctx:
             verifier.verify_access_token(late_tok, now=now + 4000)
         self.assertEqual(ctx.exception.status_code, 503)
@@ -185,18 +238,39 @@ class TestPhase10OIDCAndJWKS(unittest.TestCase):
     def test_stub_headers_ignored_when_stub_disabled_and_conflicting_tenant_rejected(self) -> None:
         verifier, _ = self._make_verifier()
         with self.assertRaises(AlbaError) as ctx:
-            resolve_auth_claims({"X-Tenant-Id": "t_atk", "X-User-Id": "u_atk", "X-User-Role": "admin", "X-Auth-Stub-Enabled": "true"}, stub_enabled=False, oidc_verifier=verifier)
+            resolve_auth_claims(
+                {
+                    "X-Tenant-Id": "t_atk",
+                    "X-User-Id": "u_atk",
+                    "X-User-Role": "admin",
+                    "X-Auth-Stub-Enabled": "true",
+                },
+                stub_enabled=False,
+                oidc_verifier=verifier,
+            )
         self.assertEqual(ctx.exception.status_code, 401)
 
         verifier.verify_access_token = lambda tok: {"sub": "u1", "roles": ["analyst"]}  # type: ignore[method-assign]
         with self.assertRaises(AlbaError) as ctx2:
-            resolve_auth_claims({"Authorization": "Bearer valid"}, stub_enabled=False, oidc_verifier=verifier)
+            resolve_auth_claims(
+                {"Authorization": "Bearer valid"}, stub_enabled=False, oidc_verifier=verifier
+            )
         self.assertEqual(ctx2.exception.status_code, 403)
 
-        verifier.verify_access_token = lambda tok: {"sub": "u1", "tenant_id": "tenant_real", "roles": ["unknown", "analyst"], "amr": ["mfa"]}  # type: ignore[method-assign]
+        verifier.verify_access_token = lambda tok: {
+            "sub": "u1",
+            "tenant_id": "tenant_real",
+            "roles": ["unknown", "analyst"],
+            "amr": ["mfa"],
+        }  # type: ignore[method-assign]
         with self.assertRaises(AlbaError) as ctx3:
-            resolve_auth_claims({"Authorization": "Bearer valid", "X-Tenant-Id": "tenant_spoof"}, stub_enabled=False, oidc_verifier=verifier)
+            resolve_auth_claims(
+                {"Authorization": "Bearer valid", "X-Tenant-Id": "tenant_spoof"},
+                stub_enabled=False,
+                oidc_verifier=verifier,
+            )
         self.assertEqual(ctx3.exception.status_code, 403)
+
 
 class TestPhase10DualSecretRotationAndStartupChecks(unittest.TestCase):
     """Tests for dual-secret S2S rotation, fail-closed startup checks, and config secret hygiene."""
@@ -204,7 +278,11 @@ class TestPhase10DualSecretRotationAndStartupChecks(unittest.TestCase):
     def test_internal_bearer_rotator_accepts_current_and_previous_within_window(self) -> None:
         now = 1_700_000_000.0
         old_rot = InternalBearerRotator(current_secret="secret-v1-old")
-        new_rot = InternalBearerRotator(current_secret="secret-v2-new", previous_secret="secret-v1-old", previous_secret_expires_at=now + 3600)
+        new_rot = InternalBearerRotator(
+            current_secret="secret-v2-new",
+            previous_secret="secret-v1-old",
+            previous_secret_expires_at=now + 3600,
+        )
         third_rot = InternalBearerRotator(current_secret="secret-v0-ancient")
 
         t1 = old_rot.issue_s2s_token(tenant_id="t1", user_id="u1", role="analyst", now=now)
@@ -215,7 +293,9 @@ class TestPhase10DualSecretRotationAndStartupChecks(unittest.TestCase):
         self.assertEqual(new_rot.verify_s2s_token(t1, now=now + 10)["tenant_id"], "t1")
         with self.assertRaises(AlbaError):
             new_rot.verify_s2s_token(t0, now=now + 10)
-        t1_late = old_rot.issue_s2s_token(tenant_id="t1", user_id="u1", role="analyst", now=now + 3700)
+        t1_late = old_rot.issue_s2s_token(
+            tenant_id="t1", user_id="u1", role="analyst", now=now + 3700
+        )
         with self.assertRaises(AlbaError):
             new_rot.verify_s2s_token(t1_late, now=now + 3710)
 
@@ -265,7 +345,12 @@ class TestPhase10DualSecretRotationAndStartupChecks(unittest.TestCase):
         env = _valid_prod_env()
         env["GUARDRAIL_MODE"] = "monitor"
         env["ALLOW_GUARDRAIL_MONITOR_IN_PROD"] = "true"
-        report = evaluate_startup_environment(env, unreviewed_goldens_count=12, unset_thresholds_count=4, unpriced_models=["custom-v1"])
+        report = evaluate_startup_environment(
+            env,
+            unreviewed_goldens_count=12,
+            unset_thresholds_count=4,
+            unpriced_models=["custom-v1"],
+        )
         self.assertEqual(report.violations, [])
         self.assertEqual(len(report.warnings), 4)
 
@@ -283,9 +368,20 @@ class TestPhase10DualSecretRotationAndStartupChecks(unittest.TestCase):
                         continue
                     for tok in line.split():
                         c = tok.strip("\"',;")
-                        if c.isascii() and len(c) >= 40 and "/" not in c and ":" not in c and "." not in c:
+                        if (
+                            c.isascii()
+                            and len(c) >= 40
+                            and "/" not in c
+                            and ":" not in c
+                            and "." not in c
+                        ):
                             probs = [c.count(ch) / len(c) for ch in set(c)]
-                            self.assertLess(-sum(p * math.log2(p) for p in probs), 4.5, f"High entropy in {path}")
+                            self.assertLess(
+                                -sum(p * math.log2(p) for p in probs),
+                                4.5,
+                                f"High entropy in {path}",
+                            )
+
 
 if __name__ == "__main__":
     unittest.main()

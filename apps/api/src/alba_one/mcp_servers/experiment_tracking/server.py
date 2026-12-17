@@ -17,6 +17,7 @@ from alba_one.mcp_servers.handlers import get_server_runtime, invoke_mcp_tool
 mcp = FastMCP("alba-experiment-tracking")
 runtime = get_server_runtime("experiment_tracking")
 
+
 class ListExperimentsInput(BaseModel):
     """Input schema for `list_experiments`."""
 
@@ -190,7 +191,9 @@ class GetReleaseReadinessSummaryOutput(BaseModel):
     name="get_release_readiness_summary",
     description="Get canary release readiness summary for a model version / モデルバージョンのカナリアリリース準備状況サマリ取得",
 )
-def get_release_readiness_summary(payload: GetReleaseReadinessSummaryInput) -> GetReleaseReadinessSummaryOutput:
+def get_release_readiness_summary(
+    payload: GetReleaseReadinessSummaryInput,
+) -> GetReleaseReadinessSummaryOutput:
     """Execute `experiment_tracking.get_release_readiness_summary` through `MCPServerAuditRuntime`."""
     raw = payload.model_dump()
     res = invoke_mcp_tool("experiment_tracking", "get_release_readiness_summary", raw)

@@ -36,7 +36,9 @@ def build_create_guardrail_payload(
     """
     norm_tier = tier.strip().upper()
     if norm_tier not in ("STANDARD", "CLASSIC"):
-        raise ValueError(f"Invalid BEDROCK_GUARDRAIL_TIER='{tier}'. Must be 'STANDARD' or 'CLASSIC'.")
+        raise ValueError(
+            f"Invalid BEDROCK_GUARDRAIL_TIER='{tier}'. Must be 'STANDARD' or 'CLASSIC'."
+        )
 
     if require_japanese and norm_tier == "CLASSIC":
         raise ValueError(
@@ -136,9 +138,30 @@ def build_create_guardrail_payload(
         },
         "sensitiveInformationPolicyConfig": {
             "piiEntitiesConfig": [
-                {"type": "EMAIL", "action": pii_action, "inputAction": pii_action, "outputAction": pii_action, "inputEnabled": True, "outputEnabled": True},
-                {"type": "PHONE", "action": pii_action, "inputAction": pii_action, "outputAction": pii_action, "inputEnabled": True, "outputEnabled": True},
-                {"type": "CREDIT_DEBIT_CARD_NUMBER", "action": block_action, "inputAction": block_action, "outputAction": block_action, "inputEnabled": True, "outputEnabled": True},
+                {
+                    "type": "EMAIL",
+                    "action": pii_action,
+                    "inputAction": pii_action,
+                    "outputAction": pii_action,
+                    "inputEnabled": True,
+                    "outputEnabled": True,
+                },
+                {
+                    "type": "PHONE",
+                    "action": pii_action,
+                    "inputAction": pii_action,
+                    "outputAction": pii_action,
+                    "inputEnabled": True,
+                    "outputEnabled": True,
+                },
+                {
+                    "type": "CREDIT_DEBIT_CARD_NUMBER",
+                    "action": block_action,
+                    "inputAction": block_action,
+                    "outputAction": block_action,
+                    "inputEnabled": True,
+                    "outputEnabled": True,
+                },
             ],
             "regexesConfig": [
                 {
@@ -226,7 +249,9 @@ def ensure_guardrail_idempotent(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Provision or preview ALBA ONE Bedrock Guardrail.")
-    parser.add_argument("--dry-run", action="store_true", help="Print payload JSON without calling AWS")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print payload JSON without calling AWS"
+    )
     parser.add_argument("--tier", default=os.getenv("BEDROCK_GUARDRAIL_TIER", "STANDARD"))
     parser.add_argument(
         "--cross-region-profile",

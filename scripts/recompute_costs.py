@@ -11,10 +11,10 @@ Usage:
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
 import json
-from pathlib import Path
 import sys
+from collections.abc import Sequence
+from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
 _BOOTSTRAP = _ROOT / "apps" / "api" / "tests" / "unit" / "_bootstrap.py"
@@ -28,9 +28,15 @@ from alba_one.observability.spans import SpanRecord
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Recompute historical span costs from config/models.yaml")
+    parser = argparse.ArgumentParser(
+        description="Recompute historical span costs from config/models.yaml"
+    )
     parser.add_argument("--config", type=Path, default=None, help="Path to models.yaml")
-    parser.add_argument("--dry-run", action="store_true", help="Run against synthetic sample spans without DB commit")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Run against synthetic sample spans without DB commit",
+    )
     args = parser.parse_args(argv)
 
     pt = load_price_table(args.config)

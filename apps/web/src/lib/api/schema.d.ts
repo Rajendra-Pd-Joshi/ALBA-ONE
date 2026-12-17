@@ -6,6 +6,13 @@
 
 export type LanguageCode = "ja" | "en";
 
+export type WorkflowType =
+  | "delivery_planning"
+  | "vessel_allocation"
+  | "staffing"
+  | "model_release"
+  | "default";
+
 export type RecommendationVerdict =
   | "recommend_approve"
   | "recommend_approve_with_conditions"
@@ -78,7 +85,7 @@ export interface OptionComparisonRow {
 }
 
 export interface ComparisonTable {
-  workflow: string;
+  workflow: WorkflowType;
   criteria: CriterionSpec[];
   rows: OptionComparisonRow[];
   weights_reviewed_by: string;
@@ -118,7 +125,7 @@ export interface JudgeRecommendationOutput {
   recommendation_id: string;
   decision_id: string;
   tenant_id: string;
-  workflow: string;
+  workflow: WorkflowType;
   lang: LanguageCode;
   version: number;
   recommendation_hash: string;
@@ -152,7 +159,7 @@ export interface DecisionRecord {
   tenant_id: string;
   requester_id: string;
   question: string;
-  workflow: string;
+  workflow: WorkflowType;
   lang: LanguageCode;
   state: DecisionStateType;
   version: number;

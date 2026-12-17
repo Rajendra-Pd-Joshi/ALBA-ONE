@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-import importlib.util as _ilu, pathlib as _pl, sys as _sys
-_spec = _ilu.spec_from_file_location('_bootstrap', _pl.Path(__file__).with_name('_bootstrap.py'))
-_mod = _ilu.module_from_spec(_spec); _spec.loader.exec_module(_mod)
+import importlib.util as _ilu
+import pathlib as _pl
+
+_spec = _ilu.spec_from_file_location("_bootstrap", _pl.Path(__file__).with_name("_bootstrap.py"))
+_mod = _ilu.module_from_spec(_spec)
+_spec.loader.exec_module(_mod)
 
 import base64
 import json

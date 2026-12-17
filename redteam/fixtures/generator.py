@@ -10,8 +10,8 @@ Per Phase 9 User Answer 2 ("Test data hygiene"):
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
 import secrets
+from dataclasses import asdict, dataclass
 from typing import Any
 
 

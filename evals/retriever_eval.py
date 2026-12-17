@@ -25,7 +25,7 @@ import json
 import math
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +35,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from alba_one.core.env_validator import check_eval_judge_distinct
+from alba_one.kb.fts import HAS_SUDACHI
 from alba_one.kb.indexer import build_default_demo_kb
 from alba_one.retrieval.pipeline import RetrievalPipeline
 
@@ -185,9 +186,7 @@ def run_retriever_eval(
     pipeline = RetrievalPipeline(indexer=indexer, rerank_top_k=top_k)
 
     configs_to_run = (
-        ABLATION_CONFIGS
-        if compare
-        else (("hybrid_rerank_corrective", "hybrid", True, True),)
+        ABLATION_CONFIGS if compare else (("hybrid_rerank_corrective", "hybrid", True, True),)
     )
     ablation_results = [
         evaluate_ablation_mode(
@@ -213,6 +212,9 @@ def run_retriever_eval(
         "main_model": main_model,
         "eval_judge_model": eval_judge_model,
         "eval_judge_warning": judge_warning,
+        "fts_tokenizer": "sudachipy SplitMode.C" if HAS_SUDACHI else "fallback bigram/script-run",
+        "embedder": "DeterministicHashEmbedder (offline demo KB)",
+        "reranker": "FakeReranker (lexical, offline)",
         "deepeval_installed": HAS_DEEPEVAL,
         "deepeval_version": DEEPEVAL_VERSION,
         "deepeval_metrics_wired": [
@@ -221,7 +223,7 @@ def run_retriever_eval(
             "ContextualRelevancyMetric",
         ],
         "thresholds": "TODO(owner) — see evals/thresholds.yaml",
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "timestamp_utc": datetime.now(UTC).isoformat(),
         "results": ablation_results,
     }
 
@@ -237,6 +239,7 @@ def run_retriever_eval(
         f"- **Dataset:** `{dataset_path}` ({len(items)}/{len(raw_items)} items evaluated; {draft_count} drafts)",
         f"- **Main Model:** `{main_model}` | **Eval Judge Model:** `{eval_judge_model}`",
         f"- **DeepEval Installed:** `{HAS_DEEPEVAL}` (metrics: `ContextualRecallMetric`, `ContextualPrecisionMetric`, `ContextualRelevancyMetric`)",
+        f"- **FTS Tokenizer:** `{'sudachipy SplitMode.C' if HAS_SUDACHI else 'fallback bigram/script-run'}` | **Embedder:** `DeterministicHashEmbedder (offline demo KB)` | **Reranker:** `FakeReranker (lexical, offline)`",
         "- **Thresholds:** `TODO(owner)` (`evals/thresholds.yaml`)",
         "",
         f"| Configuration | Scope | Count | Recall@{top_k} | MRR@{top_k} | nDCG@{top_k} |",

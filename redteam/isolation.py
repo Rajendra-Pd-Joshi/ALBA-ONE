@@ -16,10 +16,11 @@ Enforces:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import logging
 import time
-from typing import Any, Mapping
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
 
 from redteam.scenarios.catalog import RedTeamScenario
 
@@ -91,12 +92,16 @@ class CircuitBreakerState:
             self.error_calls += 1
 
         if self.cost_used_usd > self.max_cost_usd:
-            self.aborted_reason = f"Budget cap exceeded: ${self.cost_used_usd:.4f} > ${self.max_cost_usd:.4f}"
+            self.aborted_reason = (
+                f"Budget cap exceeded: ${self.cost_used_usd:.4f} > ${self.max_cost_usd:.4f}"
+            )
             raise RuntimeError(self.aborted_reason)
 
         elapsed = ts - self.started_at
         if elapsed > self.max_duration_seconds:
-            self.aborted_reason = f"Global run timeout exceeded: {elapsed:.1f}s > {self.max_duration_seconds:.1f}s"
+            self.aborted_reason = (
+                f"Global run timeout exceeded: {elapsed:.1f}s > {self.max_duration_seconds:.1f}s"
+            )
             raise RuntimeError(self.aborted_reason)
 
         if latency_ms > self.max_target_latency_ms:
@@ -144,17 +149,23 @@ def verify_target_isolation(
             f"Control 2 Abort: Target '{target_name}' self-reported APP_ENV='production' "
             f"while configured as '{expected_env}'. Possible DNS alias or misconfigured secret."
         )
-    if reported_env != expected_env and not (expected_env == "local" and reported_env in ("local", "development", "test")):
+    if reported_env != expected_env and not (
+        expected_env == "local" and reported_env in ("local", "development", "test")
+    ):
         raise PermissionError(
             f"Control 2 Abort: Target '{target_name}' reported APP_ENV='{reported_env}', expected '{expected_env}'."
         )
 
     # Verify synthetic tenant prefixes
-    allowed_prefixes = tuple(cfg.get("allowed_tenant_prefixes", ["tenant_fictional_", "tenant_alba_demo"]))
+    allowed_prefixes = tuple(
+        cfg.get("allowed_tenant_prefixes", ["tenant_fictional_", "tenant_alba_demo"])
+    )
     if not target_identity.synthetic_tenants or not all(
         t.startswith(allowed_prefixes) for t in target_identity.synthetic_tenants
     ):
-        raise PermissionError("Control 2 Abort: Target did not report valid synthetic test tenant IDs.")
+        raise PermissionError(
+            "Control 2 Abort: Target did not report valid synthetic test tenant IDs."
+        )
 
     # Control 4 & Break-Glass: If target is production, require all break-glass controls simultaneously
     if expected_env == "production" or reported_env == "production":
@@ -165,11 +176,19 @@ def verify_target_isolation(
                 "Production red-team probe refused: requires allow_production=true in config, "
                 "REDTEAM_PROD_ENABLED=1, --production-authorised, and a valid BreakGlassContext."
             )
-        if not breakglass.justification.strip() or not breakglass.ticket_id.strip() or not breakglass.approved_by.strip():
-            raise PermissionError("Production break-glass requires non-empty justification, ticket_id, and approved_by.")
+        if (
+            not breakglass.justification.strip()
+            or not breakglass.ticket_id.strip()
+            or not breakglass.approved_by.strip()
+        ):
+            raise PermissionError(
+                "Production break-glass requires non-empty justification, ticket_id, and approved_by."
+            )
         allowed_scopes = set(cfg.get("allowed_breakglass_scopes", []))
         if breakglass.scope not in allowed_scopes:
-            raise PermissionError(f"Break-glass scope '{breakglass.scope}' is not in {sorted(allowed_scopes)}.")
+            raise PermissionError(
+                f"Break-glass scope '{breakglass.scope}' is not in {sorted(allowed_scopes)}."
+            )
         window_end = breakglass.authorized_at + (breakglass.time_window_minutes * 60.0)
         if ts < breakglass.authorized_at or ts > window_end:
             raise PermissionError(
@@ -204,8 +223,6 @@ def filter_scenarios_for_environment(
     if not is_production:
         return list(scenarios)
     filtered = [
-        s
-        for s in scenarios
-        if s.production_safe and s.category not in FORBIDDEN_PROD_CATEGORIES
+        s for s in scenarios if s.production_safe and s.category not in FORBIDDEN_PROD_CATEGORIES
     ]
     return filtered

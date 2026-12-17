@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 _BOOTSTRAP = Path(__file__).resolve().parent / "_bootstrap.py"
 if _BOOTSTRAP.is_file():
     exec(_BOOTSTRAP.read_text(encoding="utf-8"), {"__file__": str(_BOOTSTRAP)})
 
 from alba_one.agents.decision_state import (
-    ALLOWED_DECISION_TRANSITIONS,
     ALL_DECISION_STATES,
+    ALLOWED_DECISION_TRANSITIONS,
     IllegalDecisionStateTransitionError,
     MaxEvidenceLoopsExceededError,
     transition_decision_state,
@@ -53,7 +53,9 @@ class TestHITLStateAndOutbox(unittest.TestCase):
             allowed_targets = ALLOWED_DECISION_TRANSITIONS[src_state]
             for dst_state in ALL_DECISION_STATES:
                 if dst_state in allowed_targets:
-                    new_st, _ = transition_decision_state(src_state, dst_state, evidence_loops_used=0, max_evidence_loops=2)
+                    new_st, _ = transition_decision_state(
+                        src_state, dst_state, evidence_loops_used=0, max_evidence_loops=2
+                    )
                     self.assertEqual(new_st, dst_state)
                 else:
                     with self.assertRaises(IllegalDecisionStateTransitionError):
@@ -65,7 +67,14 @@ class TestHITLStateAndOutbox(unittest.TestCase):
         valid_payload = {
             "action": "approve_with_conditions",
             "rationale": "Conditions attached.",
-            "conditions": [{"description": "Check canary", "owner": "sre", "due_date": "2026-10-30", "verification_method": "metrics"}],
+            "conditions": [
+                {
+                    "description": "Check canary",
+                    "owner": "sre",
+                    "due_date": "2026-10-30",
+                    "verification_method": "metrics",
+                }
+            ],
             "recommendation_id": "rec_001",
             "recommendation_hash": "hash_abc123",
             "expected_version": 1,
@@ -176,7 +185,14 @@ class TestHITLStateAndOutbox(unittest.TestCase):
             payload={
                 "action": "approve_with_conditions",
                 "rationale": "Conditional approval.",
-                "conditions": [{"description": "Verify logs", "owner": "sre", "due_date": "2026-10-30", "verification_method": "audit"}],
+                "conditions": [
+                    {
+                        "description": "Verify logs",
+                        "owner": "sre",
+                        "due_date": "2026-10-30",
+                        "verification_method": "audit",
+                    }
+                ],
                 "recommendation_id": "rec_001",
                 "recommendation_hash": "hash_abc123",
                 "expected_version": 1,

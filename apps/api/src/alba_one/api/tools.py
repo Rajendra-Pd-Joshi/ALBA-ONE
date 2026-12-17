@@ -22,7 +22,9 @@ router = APIRouter(tags=["tools"])
 @router.get("/api/v1/tools")
 @router.get("/api/tools")
 async def list_mcp_tools(
-    profile: str | None = Query(default=None, description="Filter by profile: core|domain|external|all"),
+    profile: str | None = Query(
+        default=None, description="Filter by profile: core|domain|external|all"
+    ),
     agent_role: str | None = Query(default=None, description="Filter by agent allowlist"),
     tenant: TenantContext = Depends(get_tenant_context),
     user: UserContext = Depends(get_user_context),

@@ -10,38 +10,38 @@
 
 - **Decision workflow:** Ask → clarify → search → weigh options → recommend → human approves → review the outcome and write it back to the knowledge base. **Every decision goes through human approval — no AI action without it.**
 - **Tools:** 22 FastMCP servers (ports 8101–8122) — knowledge search, read-only SQL, departments, approvals, ML experiments, benchmarks, decision history, memory, delivery planning, staffing, vessel allocation, document extraction, deployment status, web/news search, competitor intel, model benchmarks, papers, GitHub releases, market data, marine weather, and Japanese regulations. **5 core, 9 domain, 8 external servers.**
-- **Search quality — measured on 60 test questions (30 Japanese, 30 English), `evals/reports/retriever_eval.md`, 2026-10-24:** hybrid search + reranking scores **Recall@5 0.91, MRR@5 0.92, nDCG@5 0.89**. Reranking alone lifts recall from 0.86 to 0.91.
-- **Why hybrid matters:** plain vector search scores only **0.43 overall — and 0.03 on Japanese questions**. Hybrid search fixes that: Japanese recall rises to **0.83** with reranking (English: 0.99).
+- **Search quality — measured on 60 draft test questions (30 Japanese, 30 English), `evals/reports/retriever_eval.md`, rerun 2026-12-17:** hybrid search + reranking scores **Recall@5 0.99, MRR@5 0.96, nDCG@5 0.94** on the offline demo KB (Sudachi FTS + deterministic hash embeddings + lexical FakeReranker — not production embeddings/Cohere). Reranking lifts recall from 0.87 to 0.99.
+- **Why hybrid matters:** plain vector (hash-embedding) search scores only **0.44 overall — and 0.07 on Japanese questions**. Hybrid search fixes that: Japanese recall rises to **0.99** with reranking (English: 0.99) on this synthetic draft set.
 - **Chunking — measured on a 6-item smoke test, `evals/reports/chunking_compare.md`:** all 4 strategies score **Recall@3 1.00**. Default is `parent_child`: 33 chunks, 173 characters average.
 - **Safety:** 7 layers of guardrails (prompt, input, output, retriever, tool, human-in-the-loop, and operations budget). Red-team harness: **11 attack families × 10 scenarios = 110 scenarios, 5 Japanese + 5 English per family** — prompt injection, cross-tenant access, PII leaks, SQL injection, SSRF, approval bypass, cache poisoning, and cost abuse.
 - **Multi-tenant:** every tenant's data is separated by `tenant_id` — database, cache, rate limits, and LLM calls all carry it. **12 core tables, all tenant-isolated.**
 - **Bilingual:** English and Japanese throughout — UI, prompts, search, and safety checks. Japanese safety uses the Standard tier of AWS Bedrock Guardrails (Classic tier does not support Japanese).
 
-## Results — from `evals/reports/` (checked 2026-12-02)
+## Results — from `evals/reports/` (retriever rerun 2026-12-17)
 
 That folder holds exactly 4 files — 2 reports, each as `.md` + `.json` — and both are used below, in full. Nothing else is in there.
 
-### Retriever — `evals/reports/retriever_eval.md` (2026-10-24, 60/60 goldens, 30 JA / 30 EN)
+### Retriever — `evals/reports/retriever_eval.md` (2026-12-17, 60/60 draft goldens, 30 JA / 30 EN, Sudachi FTS, hash embeddings, FakeReranker)
 
 | Config | Scope | Recall@5 | MRR@5 | nDCG@5 |
 | --- | --- | --- | --- | --- |
-| dense_only | overall | 0.43 | 0.44 | 0.39 |
-| dense_only | ja | 0.03 | 0.01 | 0.01 |
+| dense_only | overall | 0.44 | 0.44 | 0.40 |
+| dense_only | ja | 0.07 | 0.02 | 0.03 |
 | dense_only | en | 0.82 | 0.87 | 0.77 |
-| keyword_only | overall | **0.96** | **0.95** | **0.92** |
+| keyword_only | overall | **0.96** | 0.94 | 0.91 |
 | keyword_only | ja | 1.00 | 1.00 | 0.98 |
-| keyword_only | en | 0.92 | 0.89 | 0.85 |
-| hybrid | overall | 0.86 | 0.84 | 0.80 |
-| hybrid | ja | 0.77 | 0.72 | 0.71 |
-| hybrid | en | 0.94 | 0.96 | 0.89 |
-| hybrid_rerank | overall | **0.91** | **0.92** | **0.89** |
-| hybrid_rerank | ja | 0.83 | 0.87 | 0.83 |
-| hybrid_rerank | en | 0.99 | 0.98 | 0.96 |
-| hybrid_rerank_corrective | overall | 0.91 | 0.91 | 0.89 |
-| hybrid_rerank_corrective | ja | 0.84 | 0.85 | 0.83 |
-| hybrid_rerank_corrective | en | 0.99 | 0.98 | 0.96 |
+| keyword_only | en | 0.92 | 0.88 | 0.84 |
+| hybrid | overall | 0.87 | 0.80 | 0.78 |
+| hybrid | ja | 0.82 | 0.67 | 0.68 |
+| hybrid | en | 0.92 | 0.93 | 0.87 |
+| hybrid_rerank | overall | **0.99** | **0.96** | **0.94** |
+| hybrid_rerank | ja | 0.99 | 0.93 | 0.94 |
+| hybrid_rerank | en | 0.99 | 0.98 | 0.95 |
+| hybrid_rerank_corrective | overall | **0.99** | **0.96** | **0.94** |
+| hybrid_rerank_corrective | ja | 0.99 | 0.93 | 0.94 |
+| hybrid_rerank_corrective | en | 0.99 | 0.98 | 0.95 |
 
-Keyword search scored highest on this 60-question set (0.96); hybrid + reranking is the evaluated production config (0.91) — it balances Japanese and English instead of relying on keyword match alone. Reranking lifts hybrid recall from 0.86 to 0.91, and plain vector search is the failure the hybrid design fixes: 0.03 recall on Japanese.
+Hybrid + reranking scored highest on this 60-question synthetic draft set (0.99), ahead of keyword-only (0.96). Method matters: this rerun used the offline demo KB with Sudachi tokenization, deterministic hash embeddings and a lexical FakeReranker, after widening the fused candidate pool before final combined-score ranking (previously the fused list was truncated to top_k first, which let noisy dense ranks crowd out Japanese keyword hits: hybrid_rerank was 0.83 overall / 0.67 JA with Sudachi). These are not production Cohere/real-embedding numbers; Step 6 reruns with real services.
 
 ### Chunking — `evals/reports/chunking_compare.md` (2026-10-24, 6 items)
 
@@ -67,7 +67,7 @@ Default strategy: `parent_child`.
 Evaluation in this repo is built around DeepEval — but read this honestly:
 
 - **DeepEval metrics wired into the harness:** `ContextualRecallMetric`, `ContextualPrecisionMetric`, `ContextualRelevancyMetric` (`evals/retriever_eval.py`, `evals/thresholds.yaml`).
-- **DeepEval was NOT installed in the checked-in run:** `deepeval_installed: false` in `evals/reports/retriever_eval.json` (2026-10-24). The scores in the tables above are standard ranking scores (Recall@5 / MRR@5 / nDCG@5) produced by the harness — **not DeepEval metric scores**.
+- **DeepEval was NOT installed in the checked-in run:** `deepeval_installed: false` in `evals/reports/retriever_eval.json` (2026-12-17 rerun). The scores in the tables above are standard ranking scores (Recall@5 / MRR@5 / nDCG@5) produced by the harness — **not DeepEval metric scores**.
 - **Judge setup in that run:** main model `gpt-4o-2024-08-06`, eval judge `claude-3-5-sonnet-20241022`, 60/60 golden items from `goldens/retriever.json`.
 - **Thresholds:** `TODO(owner)` in `evals/thresholds.yaml` — pass/fail limits are not set yet.
 - **Other evals in the repo:** `evals/` has end-to-end, hypothesis, judge, calibration, safety-guardrails, and ops (cost / latency / reliability) evals, plus `goldens/` test sets and `evals/mcp/` (one eval per MCP server) — but no run reports for those are checked in under `evals/reports/`. No red-team run report is checked in there either, so this README does **not** claim a bypass rate — only the 110-scenario catalog size above.
@@ -138,4 +138,4 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/MCP_CATALOG.md`](docs
 
 ## Why this matters
 
-This is the one real production system in the set — not a course project. The numbers above are the ones that matter: search that works in Japanese (0.03 → 0.83 recall), a human in the loop on every decision, and safety tested in both languages. The honest gap is also stated above: DeepEval is wired in, not yet run — that is the next eval to do, not a score to claim.
+This is the one real production system in the set — not a course project. The numbers above are the ones that matter: search that works in Japanese (0.07 → 0.99 recall on the synthetic draft set, offline method above), a human in the loop on every decision, and safety tested in both languages. The honest gap is also stated above: DeepEval is wired in, not yet run — that is the next eval to do, not a score to claim.

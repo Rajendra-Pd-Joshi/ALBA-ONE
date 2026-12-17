@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -82,7 +82,7 @@ def verify_glossary_file(glossary_path: str | Path) -> list[str]:
 
 def format_jpy(amount: int | float, lang: str = "ja") -> str:
     """Format a numeric amount in Japanese Yen (JPY) for `ja` or `en` locales."""
-    rounded = int(round(amount))
+    rounded = round(amount)
     if lang == "ja":
         return f"¥{rounded:,}"
     return f"JPY {rounded:,}"
@@ -91,7 +91,7 @@ def format_jpy(amount: int | float, lang: str = "ja") -> str:
 def format_tokyo_timestamp(dt: datetime, lang: str = "ja") -> str:
     """Format a datetime in `Asia/Tokyo` timezone according to `ja` or `en` conventions."""
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     tokyo_dt = dt.astimezone(TOKYO_TZ)
     if lang == "ja":
         return tokyo_dt.strftime("%Y年%m月%d日 %H:%M JST")

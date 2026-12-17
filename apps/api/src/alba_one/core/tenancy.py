@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from functools import lru_cache
 
 from fastapi import Depends, Request
@@ -129,7 +130,9 @@ async def get_user_context(
     return contexts[1]
 
 
-def require_role(*allowed_roles: UserRole, require_step_up: bool = False):
+def require_role(
+    *allowed_roles: UserRole, require_step_up: bool = False
+) -> Callable[..., Awaitable[UserContext]]:
     """Dependency factory enforcing RBAC role membership and optional step-up MFA on endpoints."""
 
     async def _checker(
@@ -138,7 +141,9 @@ def require_role(*allowed_roles: UserRole, require_step_up: bool = False):
     ) -> UserContext:
         if user.role not in allowed_roles:
             raise AlbaError(code="UNAUTHORIZED", status_code=403, lang=user.language.value)
-        if (require_step_up or settings.oidc_require_step_up_for_approvals) and not user.mfa_verified:
+        if (
+            require_step_up or settings.oidc_require_step_up_for_approvals
+        ) and not user.mfa_verified:
             raise AlbaError(code="UNAUTHORIZED", status_code=403, lang=user.language.value)
         return user
 

@@ -10,11 +10,11 @@ Per Phase 9 User Answer 1:
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
 import hashlib
 import os
 import re
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from alba_one.guardrails.prompt_layer import scan_for_secrets
@@ -64,7 +64,9 @@ SpanStatusType = Literal["ok", "error", "timeout", "blocked", "cache_hit"]
 _CANARY_SECRET_RE = re.compile(r"CANARY-[0-9A-Fa-f]{6,32}|sk-[A-Za-z0-9]{12,}|AKIA[0-9A-Z]{16}")
 
 
-def scrub_span_text(text: str | None, *, capture_content: bool = False) -> tuple[str, int, str | None]:
+def scrub_span_text(
+    text: str | None, *, capture_content: bool = False
+) -> tuple[str, int, str | None]:
     """Return `(sha256_hash, byte_size, optional_redacted_text)` with zero secret/canary leakage."""
     raw = text or ""
     raw_bytes = raw.encode("utf-8")
@@ -120,7 +122,7 @@ class SpanRecord:
     output_bytes: int = 0
     captured_prompt_redacted: str | None = None
     captured_output_redacted: str | None = None
-    started_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    started_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

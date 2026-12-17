@@ -1,6 +1,0 @@
-{
-  "devDependencies": {
-    "autoprefixer": "^10.6.1",
-    "postcss": "^8.5.31"
-  }
-}

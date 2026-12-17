@@ -14,6 +14,7 @@ import math
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Any
 
 from alba_one.kb.extractors import KnowledgeDocumentRecord
@@ -153,7 +154,7 @@ def chunk_semantic(
     segments: list[str] = []
     buf: list[str] = [sentences[0]]
 
-    for prev, curr in zip(sentences, sentences[1:]):
+    for prev, curr in pairwise(sentences):
         sim = _char_ngram_cosine(prev, curr)
         buf_len = sum(len(s) for s in buf)
         if sim < similarity_threshold or (buf_len + len(curr) > max_chars):
@@ -198,7 +199,13 @@ def chunk_parent_child(
 ) -> list[KBChunkCandidate]:
     """Strategy (c): Parent-child chunking (small child chunks for retrieval, parent for context)."""
     parent_id = _deterministic_chunk_id(
-        doc.tenant_id, doc.source_table, doc.source_pk, doc.lang, "parent_child", 0, role_prefix="par"
+        doc.tenant_id,
+        doc.source_table,
+        doc.source_pk,
+        doc.lang,
+        "parent_child",
+        0,
+        role_prefix="par",
     )
     parent_text = f"{doc.title} — {redacted_text}"[:parent_max_chars]
 

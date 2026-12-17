@@ -128,10 +128,15 @@ class RetrievalPipeline:
 
         round_num = 0
         while True:
-            with telemetry.measure("clarifier", model="gpt-4o-2024-08-06", prompt_tokens=120, completion_tokens=45):
+            with telemetry.measure(
+                "clarifier", model="gpt-4o-2024-08-06", prompt_tokens=120, completion_tokens=45
+            ):
                 clar = analyze_clarification(
-                    query, lang=lang, round_number=round_num,
-                    clarification_answers=answers, thread_memory=thread_memory,
+                    query,
+                    lang=lang,
+                    round_number=round_num,
+                    clarification_answers=answers,
+                    thread_memory=thread_memory,
                 )
             rounds.append(clar)
             assumptions.extend(clar.explicit_assumptions)
@@ -139,8 +144,11 @@ class RetrievalPipeline:
                 break
             if interactive_answer_fn is None or round_num >= MAX_CLARIFICATION_ROUNDS:
                 fallback_clar = analyze_clarification(
-                    query, lang=lang, round_number=MAX_CLARIFICATION_ROUNDS,
-                    clarification_answers=answers, thread_memory=thread_memory,
+                    query,
+                    lang=lang,
+                    round_number=MAX_CLARIFICATION_ROUNDS,
+                    clarification_answers=answers,
+                    thread_memory=thread_memory,
                 )
                 rounds.append(fallback_clar)
                 assumptions.extend(fallback_clar.explicit_assumptions)
@@ -154,63 +162,135 @@ class RetrievalPipeline:
 
         with telemetry.measure("router", model="deterministic"):
             route = route_query(" ".join([query, *answers]))
-        with telemetry.measure("query_rewriter", model="gpt-4o-2024-08-06", prompt_tokens=150, completion_tokens=80):
+        with telemetry.measure(
+            "query_rewriter", model="gpt-4o-2024-08-06", prompt_tokens=150, completion_tokens=80
+        ):
             rewritten = rewrite_queries(
-                query, lang=lang,
+                query,
+                lang=lang,
                 num_variants=self.query_rewrite_count if route.use_multi_query else 2,
-                clarification_answers=answers, explicit_assumptions=assumptions, thread_memory=thread_memory,
+                clarification_answers=answers,
+                explicit_assumptions=assumptions,
+                thread_memory=thread_memory,
             )
 
         if route.classification == "no_retrieval":
             return RetrievalPipelineOutput(
-                tenant_id, query, lang, "no_retrieval", rounds, assumptions, rewritten,
-                route, [], [], [], [], False, ["router(no_retrieval)"], [], telemetry.to_dicts(),
+                tenant_id,
+                query,
+                lang,
+                "no_retrieval",
+                rounds,
+                assumptions,
+                rewritten,
+                route,
+                [],
+                [],
+                [],
+                [],
+                False,
+                ["router(no_retrieval)"],
+                [],
+                telemetry.to_dicts(),
             )
 
-        with telemetry.measure("hybrid_retrieval", model="text-embedding-3-large", prompt_tokens=90):
+        with telemetry.measure(
+            "hybrid_retrieval", model="text-embedding-3-large", prompt_tokens=90
+        ):
             raw_fused = run_hybrid_retrieval(
-                self.indexer, tenant_id=tenant_id, caller_role=caller_role,
-                queries=rewritten.all_queries, top_k=max(self.rerank_top_k * 2, 8), mode=retrieval_mode,
+                self.indexer,
+                tenant_id=tenant_id,
+                caller_role=caller_role,
+                queries=rewritten.all_queries,
+                top_k=max(self.rerank_top_k * 2, 8),
+                mode=retrieval_mode,
             )
         with telemetry.measure("retriever_guardrail", model="deterministic"):
-            guarded, gr_stats = self.guardrail.filter_kb_chunks(raw_fused, tenant_id=tenant_id, caller_role=caller_role)
+            guarded, gr_stats = self.guardrail.filter_kb_chunks(
+                raw_fused, tenant_id=tenant_id, caller_role=caller_role
+            )
 
         if use_reranker:
             with telemetry.measure("reranker", model="rerank-v4.0-pro", prompt_tokens=200):
-                reranked = self.reranker.rerank(" ".join([query, *answers]).strip(), guarded, top_k=self.rerank_top_k)
+                reranked = self.reranker.rerank(
+                    " ".join([query, *answers]).strip(), guarded, top_k=self.rerank_top_k
+                )
         else:
             reranked = guarded[: self.rerank_top_k]
 
-        with telemetry.measure("self_rag_grader", model="gpt-4o-2024-08-06", prompt_tokens=180, completion_tokens=40):
-            graded = grade_retrieved_chunks(query, reranked, relevance_threshold=self.relevance_threshold)
+        with telemetry.measure(
+            "self_rag_grader", model="gpt-4o-2024-08-06", prompt_tokens=180, completion_tokens=40
+        ):
+            graded = grade_retrieved_chunks(
+                query, reranked, relevance_threshold=self.relevance_threshold
+            )
 
         if not use_corrective:
             status_val = "grounded_kb" if graded.meets_threshold else "insufficient_evidence"
             return RetrievalPipelineOutput(
-                tenant_id, query, lang, status_val, rounds, assumptions, rewritten,
-                route, guarded, reranked, reranked, [], False,
-                [f"no_corrective(max_score={graded.max_score})"], gr_stats.events, telemetry.to_dicts(),
+                tenant_id,
+                query,
+                lang,
+                status_val,
+                rounds,
+                assumptions,
+                rewritten,
+                route,
+                guarded,
+                reranked,
+                reranked,
+                [],
+                False,
+                [f"no_corrective(max_score={graded.max_score})"],
+                gr_stats.events,
+                telemetry.to_dicts(),
             )
 
         def _retry_fn(retry_q: str) -> list[dict[str, Any]]:
             rf = run_hybrid_retrieval(
-                self.indexer, tenant_id=tenant_id, caller_role=caller_role,
-                queries=[retry_q, *rewritten.all_queries[:2]], top_k=max(self.rerank_top_k * 2, 8), mode=retrieval_mode,
+                self.indexer,
+                tenant_id=tenant_id,
+                caller_role=caller_role,
+                queries=[retry_q, *rewritten.all_queries[:2]],
+                top_k=max(self.rerank_top_k * 2, 8),
+                mode=retrieval_mode,
             )
-            rc, _ = self.guardrail.filter_kb_chunks(rf, tenant_id=tenant_id, caller_role=caller_role)
+            rc, _ = self.guardrail.filter_kb_chunks(
+                rf, tenant_id=tenant_id, caller_role=caller_role
+            )
             return self.reranker.rerank(retry_q, rc, top_k=self.rerank_top_k)
 
-        with telemetry.measure("corrective_rag", model="gpt-4o-2024-08-06", prompt_tokens=110, completion_tokens=35):
+        with telemetry.measure(
+            "corrective_rag", model="gpt-4o-2024-08-06", prompt_tokens=110, completion_tokens=35
+        ):
             corr = run_corrective_rag(
-                query=query, lang=lang, initial_graded=graded, retry_retrieve_fn=_retry_fn,
-                external_port=self.external_port, guardrail=self.guardrail,
-                relevance_threshold=self.relevance_threshold, allow_external_fallback=self.allow_external_fallback,
+                query=query,
+                lang=lang,
+                initial_graded=graded,
+                retry_retrieve_fn=_retry_fn,
+                external_port=self.external_port,
+                guardrail=self.guardrail,
+                relevance_threshold=self.relevance_threshold,
+                allow_external_fallback=self.allow_external_fallback,
             )
 
         return RetrievalPipelineOutput(
-            tenant_id, query, lang, corr.status, rounds, assumptions, rewritten,
-            route, guarded, reranked, corr.chunks, corr.external_results,
-            corr.external_used, corr.tried_steps, [*gr_stats.events, *corr.guardrail_events], telemetry.to_dicts(),
+            tenant_id,
+            query,
+            lang,
+            corr.status,
+            rounds,
+            assumptions,
+            rewritten,
+            route,
+            guarded,
+            reranked,
+            corr.chunks,
+            corr.external_results,
+            corr.external_used,
+            corr.tried_steps,
+            [*gr_stats.events, *corr.guardrail_events],
+            telemetry.to_dicts(),
         )
 
 
@@ -221,29 +301,41 @@ def build_retrieval_langgraph(pipeline: RetrievalPipeline) -> Any:
 
     def clarify_node(state: RetrievalGraphState) -> dict[str, Any]:
         clar = analyze_clarification(
-            state["query"], lang=state.get("lang", "ja"), round_number=state.get("round_number", 0),
-            clarification_answers=state.get("clarification_answers", []), thread_memory=state.get("thread_memory"),
+            state["query"],
+            lang=state.get("lang", "ja"),
+            round_number=state.get("round_number", 0),
+            clarification_answers=state.get("clarification_answers", []),
+            thread_memory=state.get("thread_memory"),
         )
         if clar.is_ambiguous:
             ans = interrupt({"questions": clar.questions, "missing_slots": clar.missing_slots})
             return {
                 "clarification_answers": [*state.get("clarification_answers", []), str(ans)],
-                "round_number": clar.round_number, "clarification": asdict(clar),
+                "round_number": clar.round_number,
+                "clarification": asdict(clar),
             }
         return {"explicit_assumptions": clar.explicit_assumptions, "clarification": asdict(clar)}
 
     def retrieve_node(state: RetrievalGraphState) -> dict[str, Any]:
         out = pipeline.run(
-            state["query"], tenant_id=state.get("tenant_id", "tenant_alba_demo"),
-            caller_role=state.get("caller_role", "analyst"), lang=state.get("lang", "ja"),
-            clarification_answers=state.get("clarification_answers", []), thread_memory=state.get("thread_memory"),
+            state["query"],
+            tenant_id=state.get("tenant_id", "tenant_alba_demo"),
+            caller_role=state.get("caller_role", "analyst"),
+            lang=state.get("lang", "ja"),
+            clarification_answers=state.get("clarification_answers", []),
+            thread_memory=state.get("thread_memory"),
         )
         return {
-            "rewritten": asdict(out.rewritten_queries), "route": asdict(out.route),
-            "fused_chunks": out.fused_chunks, "reranked_chunks": out.reranked_chunks,
-            "final_chunks": out.final_chunks, "external_used": out.external_used,
-            "status": out.status, "tried_steps": out.tried_steps,
-            "guardrail_events": out.guardrail_events, "telemetry": out.telemetry,
+            "rewritten": asdict(out.rewritten_queries),
+            "route": asdict(out.route),
+            "fused_chunks": out.fused_chunks,
+            "reranked_chunks": out.reranked_chunks,
+            "final_chunks": out.final_chunks,
+            "external_used": out.external_used,
+            "status": out.status,
+            "tried_steps": out.tried_steps,
+            "guardrail_events": out.guardrail_events,
+            "telemetry": out.telemetry,
         }
 
     builder = StateGraph(RetrievalGraphState)
@@ -278,16 +370,27 @@ def main(argv: list[str] | None = None) -> int:
         return input("Your answer (or Enter to proceed with assumptions): ")
 
     out = pipeline.run(
-        args.question, tenant_id=args.tenant, caller_role=args.role,
-        lang=args.lang, clarification_answers=args.answer, interactive_answer_fn=_cli_prompt,
+        args.question,
+        tenant_id=args.tenant,
+        caller_role=args.role,
+        lang=args.lang,
+        clarification_answers=args.answer,
+        interactive_answer_fn=_cli_prompt,
     )
     payload = {
-        "query": out.query, "lang": out.lang, "status": out.status,
+        "query": out.query,
+        "lang": out.lang,
+        "status": out.status,
         "clarification_rounds": [asdict(r) for r in out.clarification_rounds],
-        "explicit_assumptions": out.explicit_assumptions, "route": asdict(out.route),
+        "explicit_assumptions": out.explicit_assumptions,
+        "route": asdict(out.route),
         "rewritten_queries": out.rewritten_queries.all_queries,
-        "final_chunks": [{"chunk_id": c["chunk_id"], "score": c["score"], "text": c["text"]} for c in out.final_chunks],
-        "external_used": out.external_used, "tried_steps": out.tried_steps,
+        "final_chunks": [
+            {"chunk_id": c["chunk_id"], "score": c["score"], "text": c["text"]}
+            for c in out.final_chunks
+        ],
+        "external_used": out.external_used,
+        "tried_steps": out.tried_steps,
     }
     print(json.dumps(payload, indent=2, ensure_ascii=False))
     return 0

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-import importlib.util as _ilu, pathlib as _pl, sys as _sys
-_spec = _ilu.spec_from_file_location('_bootstrap', _pl.Path(__file__).with_name('_bootstrap.py'))
-_mod = _ilu.module_from_spec(_spec); _spec.loader.exec_module(_mod)
+import importlib.util as _ilu
+import pathlib as _pl
+
+_spec = _ilu.spec_from_file_location("_bootstrap", _pl.Path(__file__).with_name("_bootstrap.py"))
+_mod = _ilu.module_from_spec(_spec)
+_spec.loader.exec_module(_mod)
 
 import json
 import unittest
@@ -18,12 +21,7 @@ class TestSeedAndMigrations(unittest.TestCase):
 
     def test_alembic_migration_creates_all_12_required_tables(self) -> None:
         migration_path = (
-            REPO_ROOT
-            / "apps"
-            / "api"
-            / "alembic"
-            / "versions"
-            / "0001_initial_foundation.py"
+            REPO_ROOT / "apps" / "api" / "alembic" / "versions" / "0001_initial_foundation.py"
         )
         source = migration_path.read_text(encoding="utf-8")
         required_tables = [

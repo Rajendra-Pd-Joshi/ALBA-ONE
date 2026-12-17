@@ -17,6 +17,7 @@ from alba_one.mcp_servers.handlers import get_server_runtime, invoke_mcp_tool
 mcp = FastMCP("alba-regulatory-jp")
 runtime = get_server_runtime("regulatory_jp")
 
+
 class LookupJpRegulationInput(BaseModel):
     """Input schema for `lookup_jp_regulation`."""
 

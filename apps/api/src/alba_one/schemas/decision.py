@@ -107,7 +107,9 @@ class Hypothesis(BaseModel):
     statement: str = Field(..., min_length=1)
     stance: HypothesisStance
     rationale: str = Field(..., min_length=1)
-    evidence: list[Evidence] = Field(..., min_length=1, description="At least one citation required")
+    evidence: list[Evidence] = Field(
+        ..., min_length=1, description="At least one citation required"
+    )
     assumptions: list[str] = Field(default_factory=list)
     risks: list[str] = Field(default_factory=list)
     confidence: ConfidenceBreakdown
@@ -141,13 +143,16 @@ class DecisionRecommendation(BaseModel):
     @model_validator(mode="after")
     def require_citations_when_decisive(self) -> DecisionRecommendation:
         """Decisive recommendations must cite at least one hypothesis ID."""
-        if self.verdict in (
-            RecommendationVerdict.RECOMMEND_APPROVE,
-            RecommendationVerdict.RECOMMEND_APPROVE_WITH_CONDITIONS,
-            RecommendationVerdict.RECOMMEND_REJECT,
+        if (
+            self.verdict
+            in (
+                RecommendationVerdict.RECOMMEND_APPROVE,
+                RecommendationVerdict.RECOMMEND_APPROVE_WITH_CONDITIONS,
+                RecommendationVerdict.RECOMMEND_REJECT,
+            )
+            and not self.cited_hypothesis_ids
         ):
-            if not self.cited_hypothesis_ids:
-                raise ValueError("Decisive recommendations must cite hypothesis IDs.")
+            raise ValueError("Decisive recommendations must cite hypothesis IDs.")
         return self
 
 

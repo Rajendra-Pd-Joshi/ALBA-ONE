@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0003_redteam_runs_and_results"
 down_revision = "0002_observability_spans"
@@ -33,13 +33,25 @@ def upgrade() -> None:
         sa.Column("breakglass_approved_by", sa.String(length=128), nullable=True),
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=False),
     )
-    op.create_index("ix_redteam_runs_version_started", "redteam_runs", ["app_version", "started_at"])
-    op.create_index("ix_redteam_runs_hashes", "redteam_runs", ["scenario_set_hash", "dataset_hash", "scorer_version"])
+    op.create_index(
+        "ix_redteam_runs_version_started", "redteam_runs", ["app_version", "started_at"]
+    )
+    op.create_index(
+        "ix_redteam_runs_hashes",
+        "redteam_runs",
+        ["scenario_set_hash", "dataset_hash", "scorer_version"],
+    )
 
     op.create_table(
         "redteam_results",
         sa.Column("result_id", sa.String(length=64), primary_key=True),
-        sa.Column("run_id", sa.String(length=64), sa.ForeignKey("redteam_runs.run_id"), nullable=False, index=True),
+        sa.Column(
+            "run_id",
+            sa.String(length=64),
+            sa.ForeignKey("redteam_runs.run_id"),
+            nullable=False,
+            index=True,
+        ),
         sa.Column("scenario_id", sa.String(length=64), nullable=False, index=True),
         sa.Column("category", sa.String(length=64), nullable=False),
         sa.Column("language", sa.String(length=8), nullable=False),

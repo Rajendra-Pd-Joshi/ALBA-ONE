@@ -67,17 +67,32 @@ def build_round1_plan(question: str, *, tenant_id: str, lang: str = "ja") -> lis
                 PlannedToolCall(
                     "experiment_tracking",
                     "compare_runs",
-                    {"tenant_id": tenant_id, "baseline_id": "exp_neptune_v23", "candidate_id": "exp_neptune_v24", "lang": lang},
+                    {
+                        "tenant_id": tenant_id,
+                        "baseline_id": "exp_neptune_v23",
+                        "candidate_id": "exp_neptune_v24",
+                        "lang": lang,
+                    },
                 ),
                 PlannedToolCall(
                     "experiment_tracking",
                     "calculate_model_release_tradeoffs",
-                    {"tenant_id": tenant_id, "metric_name": "p95_latency_ms", "unit": "ms", "lang": lang},
+                    {
+                        "tenant_id": tenant_id,
+                        "metric_name": "p95_latency_ms",
+                        "unit": "ms",
+                        "lang": lang,
+                    },
                 ),
                 PlannedToolCall(
                     "benchmark_registry",
                     "compare_regressions",
-                    {"tenant_id": tenant_id, "baseline_tag": "ALBA-NEPTUNE-V2.3", "candidate_tag": "ALBA-NEPTUNE-V2.4", "lang": lang},
+                    {
+                        "tenant_id": tenant_id,
+                        "baseline_tag": "ALBA-NEPTUNE-V2.3",
+                        "candidate_tag": "ALBA-NEPTUNE-V2.4",
+                        "lang": lang,
+                    },
                 ),
                 PlannedToolCall(
                     "deployment_status",
@@ -107,7 +122,12 @@ def build_round1_plan(question: str, *, tenant_id: str, lang: str = "ja") -> lis
                 PlannedToolCall(
                     "vessel_allocation",
                     "calculate_berth_ukc_margin",
-                    {"tenant_id": tenant_id, "berth_depth_m": 14.5, "vessel_draft_m": 12.8, "lang": lang},
+                    {
+                        "tenant_id": tenant_id,
+                        "berth_depth_m": 14.5,
+                        "vessel_draft_m": 12.8,
+                        "lang": lang,
+                    },
                 ),
             ]
         )
@@ -192,7 +212,10 @@ async def execute_gathering_round(
     for call in planned_calls:
         # 1. Deduplicate identical calls within the run (and within the current batch) before charging budgets
         ckey = ledger.canonical_call_key(call.mcp_server, call.tool_name, call.arguments)
-        if ckey in seen_in_round or ledger.find_cached_call(call.mcp_server, call.tool_name, call.arguments) is not None:
+        if (
+            ckey in seen_in_round
+            or ledger.find_cached_call(call.mcp_server, call.tool_name, call.arguments) is not None
+        ):
             continue
         seen_in_round.add(ckey)
 
@@ -219,18 +242,22 @@ async def execute_gathering_round(
             ledger.round1_calls += 1
         else:
             ledger.round2_calls += 1
-        ledger.accumulated_cost_usd = round(ledger.accumulated_cost_usd + call.estimated_cost_usd, 4)
+        ledger.accumulated_cost_usd = round(
+            ledger.accumulated_cost_usd + call.estimated_cost_usd, 4
+        )
 
     exec_fn = tool_executor or (lambda s, t, a: invoke_mcp_tool(s, t, a))
 
-    async def _run_one(c: PlannedToolCall) -> tuple[PlannedToolCall, dict[str, Any] | None, str | None]:
+    async def _run_one(
+        c: PlannedToolCall,
+    ) -> tuple[PlannedToolCall, dict[str, Any] | None, str | None]:
         try:
             res = await asyncio.wait_for(
                 asyncio.to_thread(exec_fn, c.mcp_server, c.tool_name, c.arguments),
                 timeout=budgets.tool_timeout_seconds,
             )
             return c, res, None
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return c, None, f"Timed out after {budgets.tool_timeout_seconds}s"
         except Exception as exc:
             return c, None, f"{type(exc).__name__}: {exc}"

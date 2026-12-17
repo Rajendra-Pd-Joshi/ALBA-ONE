@@ -8,8 +8,8 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from alba_one.db.base import Base
 import alba_one.db.models  # noqa: F401 — ensure all 12 models are registered
+from alba_one.db.base import Base
 
 config = context.config
 

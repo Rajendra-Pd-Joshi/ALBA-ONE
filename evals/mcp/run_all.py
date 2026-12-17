@@ -8,10 +8,10 @@ Usage:
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
 import json
-from pathlib import Path
 import sys
+from collections.abc import Sequence
+from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[2]
 _BOOTSTRAP = _ROOT / "apps" / "api" / "tests" / "unit" / "_bootstrap.py"
@@ -26,7 +26,9 @@ from evals.mcp.engine import evaluate_server
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run all 22 ALBA ONE MCP server evaluations")
-    parser.add_argument("--allow-draft", action="store_true", help="Allow status='draft' golden items")
+    parser.add_argument(
+        "--allow-draft", action="store_true", help="Allow status='draft' golden items"
+    )
     parser.add_argument("--smoke", type=int, default=None, help="Evaluate first N items per server")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     args = parser.parse_args(argv)
@@ -34,10 +36,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     registry = load_mcp_registry()
     reports = []
     for server_name in registry:
-        reports.append(evaluate_server(server_name, allow_draft=args.allow_draft, smoke_limit=args.smoke))
+        reports.append(
+            evaluate_server(server_name, allow_draft=args.allow_draft, smoke_limit=args.smoke)
+        )
 
     if args.json:
-        print(json.dumps({"server_count": len(reports), "reports": reports}, ensure_ascii=False, indent=2))
+        print(
+            json.dumps(
+                {"server_count": len(reports), "reports": reports}, ensure_ascii=False, indent=2
+            )
+        )
         return 0
 
     print(f"ALBA ONE — Evaluated {len(reports)} MCP servers (allow_draft={args.allow_draft}):")

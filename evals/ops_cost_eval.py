@@ -8,10 +8,10 @@ costs in USD and configured JPY (`fx_usdjpy`, `fx_rate_date`), `price_table_vers
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
 import json
-from pathlib import Path
 import sys
+from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -27,8 +27,12 @@ from evals.ops_latency_eval import build_sample_operational_spans
 
 def evaluate_ops_cost() -> dict[str, Any]:
     rec = build_sample_operational_spans()
-    by_model = summarize_spans_grouped(rec.flushed_spans, tenant_id="tenant_alba_demo", group_by="model")
-    by_tool = summarize_spans_grouped(rec.flushed_spans, tenant_id="tenant_alba_demo", group_by="tool")
+    by_model = summarize_spans_grouped(
+        rec.flushed_spans, tenant_id="tenant_alba_demo", group_by="model"
+    )
+    by_tool = summarize_spans_grouped(
+        rec.flushed_spans, tenant_id="tenant_alba_demo", group_by="tool"
+    )
     sample_run = aggregate_decision_run_metrics(
         rec.flushed_spans,
         run_id="run_ops_01",

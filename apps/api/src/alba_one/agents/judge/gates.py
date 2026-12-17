@@ -98,7 +98,9 @@ def apply_verdict_ceiling_gates(
             auto_added_conditions=auto_conditions,
         )
 
-    lead_hyp = next((h for h in hypotheses if h.hypothesis_id == leading_option_id), non_baseline[0])
+    lead_hyp = next(
+        (h for h in hypotheses if h.hypothesis_id == leading_option_id), non_baseline[0]
+    )
     lead_row = next(
         (r for r in comparison_table.rows if r.hypothesis_id == lead_hyp.hypothesis_id),
         comparison_table.rows[0] if comparison_table.rows else None,
@@ -118,7 +120,11 @@ def apply_verdict_ceiling_gates(
                 _lower_ceiling(target_d, f"gate_d_hard_constraint_violated:{cid}")
 
             # Rules a & b: Required criterion with parameters_not_verified, insufficient_data, or missing
-            if c_spec.required and cell.status in ("parameters_not_verified", "insufficient_data", "missing"):
+            if c_spec.required and cell.status in (
+                "parameters_not_verified",
+                "insufficient_data",
+                "missing",
+            ):
                 if c_spec.kind == "hard_constraint" or c_spec.is_regulatory_or_safety:
                     _lower_ceiling(
                         "needs_more_info",
@@ -147,7 +153,9 @@ def apply_verdict_ceiling_gates(
             "recommend_approve_with_conditions",
             "gate_f_external_evidence_only",
         )
-        auto_conditions.append("Confirm external evidence against internal on-prem records before execution.")
+        auto_conditions.append(
+            "Confirm external evidence against internal on-prem records before execution."
+        )
 
     # Rule g: Contradicted evidence (opposing hypothesis with higher confidence than supporting one)
     opposing = [h for h in hypotheses if h.stance == "oppose"]

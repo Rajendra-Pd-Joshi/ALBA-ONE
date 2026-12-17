@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-import importlib.util as _ilu, pathlib as _pl, sys as _sys
-_spec = _ilu.spec_from_file_location('_bootstrap', _pl.Path(__file__).with_name('_bootstrap.py'))
-_mod = _ilu.module_from_spec(_spec); _spec.loader.exec_module(_mod)
+import importlib.util as _ilu
+import pathlib as _pl
+
+_spec = _ilu.spec_from_file_location("_bootstrap", _pl.Path(__file__).with_name("_bootstrap.py"))
+_mod = _ilu.module_from_spec(_spec)
+_spec.loader.exec_module(_mod)
 
 import json
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from alba_one.core.i18n import (
@@ -43,7 +46,7 @@ class TestI18nAndGlossary(unittest.TestCase):
         self.assertEqual(format_jpy(125000, "ja"), "¥125,000")
         self.assertEqual(format_jpy(125000, "en"), "JPY 125,000")
 
-        utc_dt = datetime(2026, 10, 24, 3, 30, 0, tzinfo=timezone.utc)
+        utc_dt = datetime(2026, 10, 24, 3, 30, 0, tzinfo=UTC)
         self.assertEqual(format_tokyo_timestamp(utc_dt, "ja"), "2026年10月24日 12:30 JST")
         self.assertEqual(format_tokyo_timestamp(utc_dt, "en"), "2026-10-24 12:30 JST")
 

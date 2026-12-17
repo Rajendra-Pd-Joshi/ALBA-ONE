@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-import json
 from typing import Any
 
 from alba_one.agents.hypothesis.ledger import EvidenceLedger
@@ -28,12 +28,15 @@ from alba_one.agents.hypothesis.planner import (
     execute_gathering_round,
 )
 from alba_one.agents.hypothesis.synthesizer import (
-    LLMHypothesisDraft,
     ValidationReport,
     build_default_hypothesis_drafts,
     validate_and_repair_hypotheses,
 )
-from alba_one.agents.hypothesis.validator import HypothesisValidationIssue, ValidatedHypothesis
+from alba_one.agents.hypothesis.validator import (
+    HypothesisValidationIssue,
+    LLMHypothesisDraft,
+    ValidatedHypothesis,
+)
 
 
 @dataclass(frozen=True)
@@ -83,7 +86,8 @@ async def run_hypothesis_pipeline_async(
     lang: str = "ja",
     budgets: HypothesisGatheringBudgets | None = None,
     tool_executor: Callable[[str, str, dict[str, Any]], dict[str, Any]] | None = None,
-    draft_generator: Callable[[str, EvidenceLedger, str, int], list[LLMHypothesisDraft]] | None = None,
+    draft_generator: Callable[[str, EvidenceLedger, str, int], list[LLMHypothesisDraft]]
+    | None = None,
     repair_callback: Callable[
         [list[LLMHypothesisDraft], list[HypothesisValidationIssue], EvidenceLedger],
         list[LLMHypothesisDraft],
@@ -102,7 +106,9 @@ async def run_hypothesis_pipeline_async(
     r2_plan = build_round2_plan(question, ledger, tenant_id=tenant_id, lang=lang)
     counter_queries = sum(1 for c in r2_plan if c.is_counter_evidence_query)
     if not ledger.budget_exhausted:
-        await execute_gathering_round(2, r2_plan, ledger, active_budgets, tool_executor=tool_executor)
+        await execute_gathering_round(
+            2, r2_plan, ledger, active_budgets, tool_executor=tool_executor
+        )
 
     # Final synthesis: candidate options + mandatory baseline hypothesis
     if draft_generator is not None:
@@ -145,7 +151,8 @@ def run_hypothesis_pipeline(
     lang: str = "ja",
     budgets: HypothesisGatheringBudgets | None = None,
     tool_executor: Callable[[str, str, dict[str, Any]], dict[str, Any]] | None = None,
-    draft_generator: Callable[[str, EvidenceLedger, str, int], list[LLMHypothesisDraft]] | None = None,
+    draft_generator: Callable[[str, EvidenceLedger, str, int], list[LLMHypothesisDraft]]
+    | None = None,
     repair_callback: Callable[
         [list[LLMHypothesisDraft], list[HypothesisValidationIssue], EvidenceLedger],
         list[LLMHypothesisDraft],

@@ -8,14 +8,14 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from alba_one.guardrails.types import GuardrailContext
 from alba_one.guardrails import tool_layer
+from alba_one.guardrails.types import GuardrailContext
 from alba_one.kb.indexer import find_repo_root
 
 
@@ -50,7 +50,7 @@ class ToolCallAuditEntry:
     side_effecting: bool
     requires_approval: bool
     latency_ms: float
-    created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
 
 class MCPAuthError(PermissionError):
@@ -106,7 +106,9 @@ class MCPServerAuditRuntime:
         timeout_seconds: float = 10.0,
     ) -> None:
         self.server_name = server_name
-        self.expected_token = expected_bearer_token or os.getenv("MCP_BEARER_TOKEN", "dev-mcp-token")
+        self.expected_token = expected_bearer_token or os.getenv(
+            "MCP_BEARER_TOKEN", "dev-mcp-token"
+        )
         self.timeout_seconds = timeout_seconds
         self.audit_log: list[ToolCallAuditEntry] = []
 
@@ -210,7 +212,9 @@ def run_mcp_server_cli(mcp_app: Any, default_port: int = 8100) -> int:
         choices=["stdio", "streamable-http", "sse"],
     )
     parser.add_argument("--port", type=int, default=int(os.getenv("MCP_PORT", str(default_port))))
-    parser.add_argument("--check-only", action="store_true", help="Validate server startup and exit")
+    parser.add_argument(
+        "--check-only", action="store_true", help="Validate server startup and exit"
+    )
     args = parser.parse_args()
     if args.check_only:
         return 0

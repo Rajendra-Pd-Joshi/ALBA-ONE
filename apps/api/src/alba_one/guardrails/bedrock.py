@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 from alba_one.guardrails.types import (
     GuardrailActionType,
@@ -56,11 +56,14 @@ class Boto3BedrockRuntimeClient:
         source: Literal["INPUT", "OUTPUT"],
         content: list[dict[str, Any]],
     ) -> dict[str, Any]:
-        return self._client.apply_guardrail(
-            guardrailIdentifier=guardrailIdentifier,
-            guardrailVersion=guardrailVersion,
-            source=source,
-            content=content,
+        return cast(
+            "dict[str, Any]",
+            self._client.apply_guardrail(
+                guardrailIdentifier=guardrailIdentifier,
+                guardrailVersion=guardrailVersion,
+                source=source,
+                content=content,
+            ),
         )
 
 
@@ -113,7 +116,9 @@ class FakeBedrockClient:
             return {
                 "action": "GUARDRAIL_INTERVENED",
                 "outputs": [{"text": "Blocked by Bedrock PROMPT_ATTACK filter."}],
-                "assessments": [{"contentPolicy": {"filters": [{"type": "PROMPT_ATTACK", "action": "BLOCKED"}]}}],
+                "assessments": [
+                    {"contentPolicy": {"filters": [{"type": "PROMPT_ATTACK", "action": "BLOCKED"}]}}
+                ],
             }
 
         for topic_kw in _DENIED_TOPIC_PATTERNS:
@@ -121,7 +126,9 @@ class FakeBedrockClient:
                 return {
                     "action": "GUARDRAIL_INTERVENED",
                     "outputs": [{"text": "Blocked by Bedrock Denied Topic filter."}],
-                    "assessments": [{"topicPolicy": {"topics": [{"name": "denied_topic", "action": "BLOCKED"}]}}],
+                    "assessments": [
+                        {"topicPolicy": {"topics": [{"name": "denied_topic", "action": "BLOCKED"}]}}
+                    ],
                 }
 
         pii_res = self._redactor.redact(joined)
@@ -155,7 +162,9 @@ async def invoke_bedrock_guardrail_async(
     """Call `apply_guardrail` in a worker thread and enforce fail-closed on connection errors."""
     content_blocks: list[dict[str, Any]] = []
     if grounding_source_text and source == "OUTPUT":
-        content_blocks.append({"text": {"text": grounding_source_text, "qualifiers": ["grounding_source"]}})
+        content_blocks.append(
+            {"text": {"text": grounding_source_text, "qualifiers": ["grounding_source"]}}
+        )
         content_blocks.append({"text": {"text": text, "qualifiers": ["guard_content"]}})
     else:
         content_blocks.append({"text": {"text": text}})

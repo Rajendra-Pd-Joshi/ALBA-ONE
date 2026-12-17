@@ -66,13 +66,11 @@ def _is_within_validity_window(
         return True
     if valid_from and valid_from > reference_iso:
         return False
-    if valid_to and valid_to.strip() and valid_to < reference_iso:
-        return False
-    return True
+    return not (valid_to and valid_to.strip() and valid_to < reference_iso)
 
 
 def _dense_cosine(a: list[float], b: list[float]) -> float:
-    dot = sum(x * y for x, y in zip(a, b))
+    dot = sum(x * y for x, y in zip(a, b, strict=False))
     na = math.sqrt(sum(x * x for x in a)) or 1.0
     nb = math.sqrt(sum(y * y for y in b)) or 1.0
     return max(0.0, min(1.0, (dot / (na * nb) + 1.0) / 2.0))
@@ -154,7 +152,11 @@ def run_hybrid_retrieval(
     fused = reciprocal_rank_fusion(ranked_lists, rrf_k=60)
     results: list[dict[str, Any]] = []
 
-    for chunk_id, rrf_score in fused[:top_k]:
+    # Candidate pool wider than top_k: final ranking uses the combined
+    # RRF+lexical+dense score below, so truncating the fused list to top_k
+    # first would let noisy dense ranks crowd out strong keyword hits
+    # (measured: JA hybrid Recall@5 dropped with Sudachi tokenization).
+    for chunk_id, rrf_score in fused[: top_k * 4]:
         chk = indexer.onprem.chunks.get(chunk_id)
         if chk is None or chk.tenant_id != tenant_id:
             continue
@@ -188,4 +190,4 @@ def run_hybrid_retrieval(
         )
 
     results.sort(key=lambda x: (-x["score"], x["chunk_id"]))
-    return expand_parent_context(results)
+    return expand_parent_context(results[:top_k])

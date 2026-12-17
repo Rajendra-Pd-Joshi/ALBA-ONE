@@ -48,7 +48,17 @@ def summarize_and_trim_messages(
         content = str(msg.get("content", "")).strip()
         if any(
             kw in content.lower()
-            for kw in ("rt-knt-", "vh-", "tyo-oi-", "yok-hm-", "stf-", "v2.", "sla", "残業", "オーロラ")
+            for kw in (
+                "rt-knt-",
+                "vh-",
+                "tyo-oi-",
+                "yok-hm-",
+                "stf-",
+                "v2.",
+                "sla",
+                "残業",
+                "オーロラ",
+            )
         ):
             facts.append(content)
 

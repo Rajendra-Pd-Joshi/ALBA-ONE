@@ -9,10 +9,10 @@ Per Phase 7 User Answer 3:
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
 import json
-from pathlib import Path
 import sys
+from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -59,11 +59,36 @@ def compute_calibration_report(
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ALBA ONE Phase 7 Calibration Evaluation")
     parser.add_argument("--min-outcomes", type=int, default=10)
-    parser.add_argument("--synthetic-demo", action="store_true", help="Run with 12 synthetic reviewed outcomes")
+    parser.add_argument(
+        "--synthetic-demo", action="store_true", help="Run with 12 synthetic reviewed outcomes"
+    )
     args = parser.parse_args(argv)
 
-    samples = [(0.84, 1), (0.80, 1), (0.78, 1), (0.82, 0), (0.85, 1), (0.76, 1), (0.88, 1), (0.74, 0), (0.81, 1), (0.83, 1), (0.79, 1), (0.86, 1)] if args.synthetic_demo else []
-    print(json.dumps(compute_calibration_report(samples, min_outcomes_for_stats=args.min_outcomes), ensure_ascii=False, indent=2))
+    samples = (
+        [
+            (0.84, 1),
+            (0.80, 1),
+            (0.78, 1),
+            (0.82, 0),
+            (0.85, 1),
+            (0.76, 1),
+            (0.88, 1),
+            (0.74, 0),
+            (0.81, 1),
+            (0.83, 1),
+            (0.79, 1),
+            (0.86, 1),
+        ]
+        if args.synthetic_demo
+        else []
+    )
+    print(
+        json.dumps(
+            compute_calibration_report(samples, min_outcomes_for_stats=args.min_outcomes),
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
     return 0
 
 

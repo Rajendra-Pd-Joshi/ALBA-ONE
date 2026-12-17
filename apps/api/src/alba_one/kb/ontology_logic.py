@@ -66,7 +66,9 @@ class OntologyCatalog:
         return allowed
 
 
-def load_ontology_catalog(yaml_path: str | Path, expected_tenant_id: str | None = None) -> OntologyCatalog:
+def load_ontology_catalog(
+    yaml_path: str | Path, expected_tenant_id: str | None = None
+) -> OntologyCatalog:
     """Load and validate a tenant ontology YAML file."""
     path = Path(yaml_path)
     if not path.exists():

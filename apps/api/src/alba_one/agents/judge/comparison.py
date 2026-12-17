@@ -26,7 +26,9 @@ from alba_one.agents.hypothesis.ledger import EvidenceLedger
 from alba_one.agents.hypothesis.validator import ValidatedHypothesis, resolve_locator
 from alba_one.kb.indexer import find_repo_root
 
-CellStatusType = Literal["ok", "parameters_not_verified", "insufficient_data", "missing", "no_evidence"]
+CellStatusType = Literal[
+    "ok", "parameters_not_verified", "insufficient_data", "missing", "no_evidence"
+]
 
 
 @dataclass(frozen=True)
@@ -142,7 +144,9 @@ def load_decision_criteria(
                 required=bool(item.get("required", True)),
                 source_id=str(src.get("source_id", "")),
                 locator=str(src.get("locator", "value")),
-                hard_limit=float(item["hard_limit"]) if item.get("hard_limit") is not None else None,
+                hard_limit=float(item["hard_limit"])
+                if item.get("hard_limit") is not None
+                else None,
                 is_regulatory_or_safety=bool(item.get("is_regulatory_or_safety", False)),
                 weight=float(item["weight"]) if item.get("weight") is not None else None,
             )
@@ -186,7 +190,11 @@ def build_comparison_table(
         for c_spec in criteria:
             if c_spec.unit == "qualitative" or c_spec.source_id == "qualitative":
                 q_entry = qual_map.get((hyp.hypothesis_id, c_spec.id))
-                if q_entry and q_entry.get("evidence_id") and ledger.get(q_entry["evidence_id"]) is not None:
+                if (
+                    q_entry
+                    and q_entry.get("evidence_id")
+                    and ledger.get(q_entry["evidence_id"]) is not None
+                ):
                     row_cells[c_spec.id] = ComparisonCell(
                         criterion_id=c_spec.id,
                         status="ok",
@@ -262,7 +270,11 @@ def build_comparison_table(
             has_any = False
             for c_spec in criteria:
                 cell = row_cells[c_spec.id]
-                if c_spec.weight and isinstance(cell.value, (int, float)) and not isinstance(cell.value, bool):
+                if (
+                    c_spec.weight
+                    and isinstance(cell.value, (int, float))
+                    and not isinstance(cell.value, bool)
+                ):
                     sign = -1.0 if c_spec.direction == "lower_better" else 1.0
                     acc += sign * float(c_spec.weight) * float(cell.value)
                     has_any = True

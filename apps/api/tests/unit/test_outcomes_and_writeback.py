@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 _BOOTSTRAP = Path(__file__).resolve().parent / "_bootstrap.py"
 if _BOOTSTRAP.is_file():
@@ -43,7 +43,9 @@ def _approved_decision(decision_id: str = "dec_out_01") -> dict:
 class TestOutcomesAndWriteBack(unittest.TestCase):
     """Test outcome review math, separate steward gate, same-person rule, ACL inheritance, PII scrub, supersede, Pinecone text-free, and stats threshold."""
 
-    def test_writeback_flag_rejected_in_outcome_submission_and_deterministic_comparison(self) -> None:
+    def test_writeback_flag_rejected_in_outcome_submission_and_deterministic_comparison(
+        self,
+    ) -> None:
         svc = OutcomeAndWriteBackService(min_outcomes_for_stats=3)
         dec = _approved_decision()
 
@@ -51,7 +53,10 @@ class TestOutcomesAndWriteBack(unittest.TestCase):
             svc.submit_outcome_review(
                 decision_record=dec,
                 reviewer_id="usr_rev_01",
-                payload={"write_back_approved": True, "hypothesis_outcomes": {"H1": {"label": "confirmed"}}},
+                payload={
+                    "write_back_approved": True,
+                    "hypothesis_outcomes": {"H1": {"label": "confirmed"}},
+                },
             )
 
         out = svc.submit_outcome_review(
@@ -128,7 +133,9 @@ class TestOutcomesAndWriteBack(unittest.TestCase):
                 self.assertNotIn("raw_text", meta)
 
         # Verify MemoryService received the approved memory proposal
-        memories = svc.memory_service.list_my_memories(tenant_id="tenant_alba_demo", user_id="usr_steward_99")
+        memories = svc.memory_service.list_my_memories(
+            tenant_id="tenant_alba_demo", user_id="usr_steward_99"
+        )
         self.assertEqual(len(memories), 1)
         self.assertNotIn("090-1234-5678", memories[0].content)
 
@@ -140,7 +147,9 @@ class TestOutcomesAndWriteBack(unittest.TestCase):
             payload={
                 "topic_key": "tyo_ngo_cold_chain",
                 "actual_kpis": {"delivery.route_cost_jpy": 140000.0},
-                "hypothesis_outcomes": {"H1": {"label": "confirmed", "rationale": "Confirmed again"}},
+                "hypothesis_outcomes": {
+                    "H1": {"label": "confirmed", "rationale": "Confirmed again"}
+                },
                 "variance_reason": "Second confirmation.",
             },
         )
@@ -163,7 +172,11 @@ class TestOutcomesAndWriteBack(unittest.TestCase):
         lesson_item = ledger.add_kb_chunk(
             chunk_id="chk_lesson_01",
             text="過去の意思決定教訓：B3バース優先着岸が有効。",
-            metadata={"origin": "decision_asset", "evidence_grade": "single_outcome", "corroborated_count": 1},
+            metadata={
+                "origin": "decision_asset",
+                "evidence_grade": "single_outcome",
+                "corroborated_count": 1,
+            },
         )
         self.assertEqual(lesson_item.source_type, "past_decision_lesson")
         self.assertIn("PAST DECISION LESSON", ledger.format_for_prompt())
@@ -178,7 +191,9 @@ class TestOutcomesAndWriteBack(unittest.TestCase):
         self.assertIsNone(stats_res["stats"])
 
         # 3. Overdue outcome review reminders
-        reminders = svc.check_overdue_outcome_reviews([_approved_decision("dec_overdue_01")], now_iso="2026-10-24T12:00:00+00:00")
+        reminders = svc.check_overdue_outcome_reviews(
+            [_approved_decision("dec_overdue_01")], now_iso="2026-10-24T12:00:00+00:00"
+        )
         self.assertEqual(len(reminders), 1)
         self.assertEqual(svc.overdue_reminders_sent, 1)
 

@@ -37,7 +37,9 @@ class RerankerConfigError(RuntimeError):
     """Raised when the reranker returns 404 / unknown-model or invalid provider config."""
 
 
-def build_rerank_404_error_message(provider: str, model: str, status_code: int, detail: str = "") -> str:
+def build_rerank_404_error_message(
+    provider: str, model: str, status_code: int, detail: str = ""
+) -> str:
     """Format a clear error message naming `RERANK_PROVIDER`, `RERANK_MODEL`, and the alias table."""
     return (
         f"Reranker model check failed (HTTP {status_code}) for "
@@ -183,7 +185,9 @@ class HttpReranker:
     def _invoke_with_optional_fallback(
         self, query: str, docs: list[str], top_n: int
     ) -> tuple[list[dict[str, Any]], str]:
-        caller = self._call_cohere_direct if self.provider == "cohere_direct" else self._call_gateway
+        caller = (
+            self._call_cohere_direct if self.provider == "cohere_direct" else self._call_gateway
+        )
         try:
             return caller(self.model, query, docs, top_n), self.model
         except Exception as primary_exc:
@@ -224,7 +228,10 @@ class HttpReranker:
     def probe_two_doc_dummy(self) -> dict[str, Any]:
         """Startup health probe reranking a 2-document dummy query with the configured model."""
         dummy_chunks = [
-            {"chunk_id": "probe_1", "text": "東京港大井第3バースの定温コンテナ配送SLAは4時間以内。"},
+            {
+                "chunk_id": "probe_1",
+                "text": "東京港大井第3バースの定温コンテナ配送SLAは4時間以内。",
+            },
             {"chunk_id": "probe_2", "text": "Mechanical keyboard switch actuation force table."},
         ]
         res = self.rerank("東京港大井バースの配送SLA", dummy_chunks, top_k=2)

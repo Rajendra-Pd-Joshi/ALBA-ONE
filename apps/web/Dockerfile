@@ -11,9 +11,9 @@ ARG NODE_IMAGE=node:22.11.0-bookworm-slim@sha256:6b8d2885a22b0e83a142da38cb08694
 
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
-COPY apps/web/package.json ./package.json
+COPY apps/web/package.json apps/web/package-lock.json ./
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=false \
-    npm install --no-audit --no-fund
+    npm ci --no-audit --no-fund
 
 FROM ${NODE_IMAGE} AS builder
 WORKDIR /app

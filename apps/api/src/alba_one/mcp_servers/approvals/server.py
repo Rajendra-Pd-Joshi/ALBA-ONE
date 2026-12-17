@@ -17,6 +17,7 @@ from alba_one.mcp_servers.handlers import get_server_runtime, invoke_mcp_tool
 mcp = FastMCP("alba-approvals")
 runtime = get_server_runtime("approvals")
 
+
 class RequestApprovalInput(BaseModel):
     """Input schema for `request_approval`."""
 
@@ -52,8 +53,11 @@ def request_approval(payload: RequestApprovalInput) -> RequestApprovalOutput:
     """Execute `approvals.request_approval` through `MCPServerAuditRuntime`."""
     raw = payload.model_dump()
     res = invoke_mcp_tool(
-        "approvals", "request_approval", raw,
-        approval_id=payload.approval_id, user_confirmed=payload.user_confirmed,
+        "approvals",
+        "request_approval",
+        raw,
+        approval_id=payload.approval_id,
+        user_confirmed=payload.user_confirmed,
     )
     return RequestApprovalOutput(**res)
 

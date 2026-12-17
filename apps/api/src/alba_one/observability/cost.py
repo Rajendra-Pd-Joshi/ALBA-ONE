@@ -67,8 +67,16 @@ def resolve_tokens(
     """Use provider-reported token counts if present; otherwise estimate and flag `tokens_estimated=True`."""
     if reported_tokens_in is not None and reported_tokens_out is not None:
         return int(reported_tokens_in), int(reported_tokens_out), False
-    est_in = int(reported_tokens_in) if reported_tokens_in is not None else max(1, len(prompt_text or "") // 4)
-    est_out = int(reported_tokens_out) if reported_tokens_out is not None else (max(1, len(output_text) // 4) if output_text else 0)
+    est_in = (
+        int(reported_tokens_in)
+        if reported_tokens_in is not None
+        else max(1, len(prompt_text or "") // 4)
+    )
+    est_out = (
+        int(reported_tokens_out)
+        if reported_tokens_out is not None
+        else (max(1, len(output_text) // 4) if output_text else 0)
+    )
     return est_in, est_out, True
 
 
@@ -105,7 +113,12 @@ def convert_usd_to_configured_jpy(
     """Convert USD cost to JPY using the configured, dated FX rate (never a live fetch)."""
     pt = price_table or load_price_table()
     if amount_usd is None:
-        return {"cost_usd": None, "cost_jpy": None, "fx_usdjpy": pt.fx_usdjpy, "fx_rate_date": pt.fx_rate_date}
+        return {
+            "cost_usd": None,
+            "cost_jpy": None,
+            "fx_usdjpy": pt.fx_usdjpy,
+            "fx_rate_date": pt.fx_rate_date,
+        }
     return {
         "cost_usd": round(amount_usd, 6),
         "cost_jpy": round(amount_usd * pt.fx_usdjpy, 2),
@@ -118,7 +131,7 @@ def recompute_spans_cost(
     spans: list[SpanRecord],
     *,
     price_table: PriceTableConfig | None = None,
-) -> dict[str, int]:
+) -> dict[str, int | str]:
     """Recompute `cost_amount` and `price_table_version` across historical spans when prices change."""
     pt = price_table or load_price_table()
     updated = 0
@@ -139,4 +152,8 @@ def recompute_spans_cost(
         updated += 1
         if cost_amt is None:
             unpriced += 1
-    return {"spans_recomputed": updated, "unpriced_calls": unpriced, "price_table_version": pt.price_table_version}
+    return {
+        "spans_recomputed": updated,
+        "unpriced_calls": unpriced,
+        "price_table_version": pt.price_table_version,
+    }

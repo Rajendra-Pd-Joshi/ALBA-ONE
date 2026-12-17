@@ -17,6 +17,7 @@ from alba_one.mcp_servers.handlers import get_server_runtime, invoke_mcp_tool
 mcp = FastMCP("alba-staffing")
 runtime = get_server_runtime("staffing")
 
+
 class AnalyzeStaffShiftsInput(BaseModel):
     """Input schema for `analyze_staff_shifts`."""
 

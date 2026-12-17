@@ -13,8 +13,8 @@ assert _spec and _spec.loader
 _mod = _ilu.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
 
-from alba_one.kb.indexer import build_default_demo_kb  # noqa: E402
-from alba_one.retrieval.pipeline import RetrievalPipeline  # noqa: E402
+from alba_one.kb.indexer import build_default_demo_kb
+from alba_one.retrieval.pipeline import RetrievalPipeline
 
 REPO_ROOT = _pl.Path(__file__).resolve().parents[4]
 

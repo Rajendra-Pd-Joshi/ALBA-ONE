@@ -16,7 +16,7 @@ import argparse
 import json
 import math
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -129,7 +129,7 @@ def run_chunking_comparison(
         "draft_items": draft_count,
         "allow_draft": allow_draft,
         "default_recommended_strategy": "parent_child",
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "timestamp_utc": datetime.now(UTC).isoformat(),
         "strategies": results,
     }
 
@@ -162,7 +162,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Compare ALBA ONE KB chunking strategies.")
     parser.add_argument("--dataset", required=True, help="Path to golden JSON dataset")
     parser.add_argument("--allow-draft", action="store_true", help="Allow running on draft items")
-    parser.add_argument("--out", default=str(REPO_ROOT / "evals" / "reports"), help="Output directory")
+    parser.add_argument(
+        "--out", default=str(REPO_ROOT / "evals" / "reports"), help="Output directory"
+    )
     args = parser.parse_args(argv)
 
     try:

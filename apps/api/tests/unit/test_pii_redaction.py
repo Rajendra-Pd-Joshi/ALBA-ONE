@@ -11,7 +11,7 @@ assert _spec and _spec.loader
 _mod = _ilu.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
 
-from alba_one.kb.pii import PIIRedactor  # noqa: E402
+from alba_one.kb.pii import PIIRedactor
 
 
 class TestPIIRedaction(unittest.TestCase):

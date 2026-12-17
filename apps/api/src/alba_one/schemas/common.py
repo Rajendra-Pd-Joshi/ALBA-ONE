@@ -43,9 +43,13 @@ class TenantContext(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    tenant_id: str = Field(..., min_length=1, max_length=128, description="Unique tenant identifier")
+    tenant_id: str = Field(
+        ..., min_length=1, max_length=128, description="Unique tenant identifier"
+    )
     tenant_name: str = Field(default="ALBA Demo Corp", description="Display name of the tenant")
-    isms_enforced: bool = Field(default=True, description="Whether strict ISMS audit controls are active")
+    isms_enforced: bool = Field(
+        default=True, description="Whether strict ISMS audit controls are active"
+    )
 
 
 class UserContext(BaseModel):
@@ -124,7 +128,9 @@ class Evidence(BaseModel):
         description="KB chunk_id, tool_call_id, or canonical web identifier",
     )
     quote_span: str = Field(..., min_length=1, description="Verbatim supporting excerpt")
-    url: HttpUrl | None = Field(default=None, description="Verified source URL when kind=='web' or linked")
+    url: HttpUrl | None = Field(
+        default=None, description="Verified source URL when kind=='web' or linked"
+    )
     lang: Language = Field(default=Language.JA)
 
 

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0002_observability_spans"
 down_revision = "0001_initial_foundation"
@@ -33,7 +33,9 @@ def upgrade() -> None:
         sa.Column("lang", sa.String(length=8), nullable=False),
         sa.Column("tokens_in", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("tokens_out", sa.Integer(), nullable=False, server_default="0"),
-        sa.Column("tokens_estimated", sa.Boolean(), nullable=False, server_default=sa.text("false")),
+        sa.Column(
+            "tokens_estimated", sa.Boolean(), nullable=False, server_default=sa.text("false")
+        ),
         sa.Column("latency_ms", sa.Float(), nullable=False),
         sa.Column("ttfb_ms", sa.Float(), nullable=True),
         sa.Column("status", sa.String(length=24), nullable=False),
@@ -70,7 +72,9 @@ def upgrade() -> None:
         sa.Column("retry_count", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("guardrail_event_count", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("cache_hit_ratio", sa.Float(), nullable=False, server_default="0.0"),
-        sa.Column("budget_exhausted", sa.Boolean(), nullable=False, server_default=sa.text("false")),
+        sa.Column(
+            "budget_exhausted", sa.Boolean(), nullable=False, server_default=sa.text("false")
+        ),
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=False),
     )
 

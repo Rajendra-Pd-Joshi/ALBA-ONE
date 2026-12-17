@@ -19,12 +19,12 @@ _cmod = _ilu.module_from_spec(_cspec)
 _cspec.loader.exec_module(_cmod)
 LongTermMemoryContractMixin = _cmod.LongTermMemoryContractMixin
 
-from alba_one.memory.long_term import (  # noqa: E402
+from alba_one.memory.long_term import (
     InMemoryLongTermAdapter,
     LangMemAdapter,
     Mem0OSSAdapter,
 )
-from alba_one.memory.short_term import ShortTermThreadMemory  # noqa: E402
+from alba_one.memory.short_term import ShortTermThreadMemory
 
 try:
     import mem0  # type: ignore[import-not-found]  # noqa: F401

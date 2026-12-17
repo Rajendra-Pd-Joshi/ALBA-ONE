@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any
 import uuid
+from datetime import UTC, datetime
+from typing import Any
 
 from alba_one.agents.decision_state import transition_decision_state
 from alba_one.agents.outcomes.models import (
@@ -88,9 +88,13 @@ class OutcomeAndWriteBackService:
 
         hyp_labels: dict[str, dict[str, str]] = dict(payload.get("hypothesis_outcomes") or {})
         if not hyp_labels:
-            raise ValueError("hypothesis_outcomes (confirmed | refuted | inconclusive with rationale) is required.")
+            raise ValueError(
+                "hypothesis_outcomes (confirmed | refuted | inconclusive with rationale) is required."
+            )
 
-        primary_label: HypothesisOutcomeLabel = next(iter(hyp_labels.values())).get("label", "inconclusive")  # type: ignore[assignment]
+        primary_label: HypothesisOutcomeLabel = next(iter(hyp_labels.values())).get(
+            "label", "inconclusive"
+        )  # type: ignore[assignment]
         lesson_type: LessonType = (
             "hypothesis_confirmed"
             if primary_label == "confirmed"
@@ -102,8 +106,12 @@ class OutcomeAndWriteBackService:
 
         outcome_id = f"out_{uuid.uuid4().hex[:10]}"
         lesson_id = f"les_{uuid.uuid4().hex[:10]}"
-        topic_key = str(payload.get("topic_key") or f"workflow_{decision_record.get('workflow', 'general')}")
-        acl_lists = decision_record.get("source_acl_lists") or [["role:analyst", "role:approver", "role:admin"]]
+        topic_key = str(
+            payload.get("topic_key") or f"workflow_{decision_record.get('workflow', 'general')}"
+        )
+        acl_lists = decision_record.get("source_acl_lists") or [
+            ["role:analyst", "role:approver", "role:admin"]
+        ]
         inherited_acl = intersect_most_restrictive_acl_tags(acl_lists)
 
         draft_lesson = ProposedLessonDraft(
@@ -139,10 +147,11 @@ class OutcomeAndWriteBackService:
             "actual_kpis": actual_kpis,
             "actual_vs_predicted": comparisons,
             "hypothesis_outcomes": hyp_labels,
-            "conditions_status": payload.get("conditions_status") or decision_record.get("tracked_conditions", []),
+            "conditions_status": payload.get("conditions_status")
+            or decision_record.get("tracked_conditions", []),
             "variance_reason": str(payload.get("variance_reason", "")),
             "proposed_lesson": draft_lesson.to_dict(),
-            "reviewed_at": datetime.now(timezone.utc).isoformat(),
+            "reviewed_at": datetime.now(UTC).isoformat(),
         }
         self.outcomes[outcome_id] = outcome_rec
         return outcome_rec
@@ -160,23 +169,31 @@ class OutcomeAndWriteBackService:
     ) -> dict[str, Any]:
         """Step 2: Steward reviews, edits, and writes back a lesson (`POST /api/v1/outcomes/{outcome_id}/write-back`)."""
         if steward_role.lower().strip() != "knowledge_steward":
-            raise PermissionError(f"Write-back requires 'knowledge_steward' role (got '{steward_role}').")
+            raise PermissionError(
+                f"Write-back requires 'knowledge_steward' role (got '{steward_role}')."
+            )
         outcome = self.outcomes.get(outcome_id)
         if outcome is None or outcome["tenant_id"] != tenant_id:
             raise KeyError(f"Outcome '{outcome_id}' not found for tenant '{tenant_id}'.")
 
         lesson = self.lessons[outcome["proposed_lesson"]["lesson_id"]]
         if self.writeback_requires_different_person and steward_user_id == lesson.reviewer_id:
-            raise PermissionError("WRITEBACK_REQUIRES_DIFFERENT_PERSON: reviewer cannot self-approve write-back.")
+            raise PermissionError(
+                "WRITEBACK_REQUIRES_DIFFERENT_PERSON: reviewer cannot self-approve write-back."
+            )
         if not approved:
             lesson.status = "rejected"
             return {"status": "rejected", "lesson": lesson.to_dict()}
         if lesson.primary_outcome_label == "inconclusive":
-            raise PermissionError("Inconclusive outcomes are not written back to the KB by default.")
+            raise PermissionError(
+                "Inconclusive outcomes are not written back to the KB by default."
+            )
 
         for txt in (edited_statement_ja, edited_statement_en):
             if scan_for_secrets(txt):
-                raise PermissionError("Write-back blocked: secret token detected in edited lesson text.")
+                raise PermissionError(
+                    "Write-back blocked: secret token detected in edited lesson text."
+                )
         redactor = PIIRedactor()
         clean_ja = redactor.redact(edited_statement_ja).redacted_text
         clean_en = redactor.redact(edited_statement_en).redacted_text
@@ -196,7 +213,9 @@ class OutcomeAndWriteBackService:
         corroborated_total = len(prior_active) + 1
         lesson.corroborated_count = corroborated_total
         lesson.evidence_grade = (
-            "corroborated" if corroborated_total >= self.min_evidence_for_strong_lesson else "single_outcome"
+            "corroborated"
+            if corroborated_total >= self.min_evidence_for_strong_lesson
+            else "single_outcome"
         )
         lesson.statement_ja = clean_ja
         lesson.statement_en = clean_en
@@ -265,7 +284,9 @@ class OutcomeAndWriteBackService:
                 "stats": None,
             }
         confirmed = sum(
-            1 for o in tenant_outcomes if o["proposed_lesson"]["primary_outcome_label"] == "confirmed"
+            1
+            for o in tenant_outcomes
+            if o["proposed_lesson"]["primary_outcome_label"] == "confirmed"
         )
         return {
             "tenant_id": tenant_id,
@@ -285,9 +306,17 @@ class OutcomeAndWriteBackService:
         reminders: list[dict[str, Any]] = []
         for d in decisions:
             due = d.get("outcome_review_due_at")
-            if d.get("state") in ("approved", "approved_with_conditions", "outcome_pending") and due and str(due) < now_iso:
+            if (
+                d.get("state") in ("approved", "approved_with_conditions", "outcome_pending")
+                and due
+                and str(due) < now_iso
+            ):
                 self.overdue_reminders_sent += 1
                 reminders.append(
-                    {"decision_id": d["decision_id"], "tenant_id": d["tenant_id"], "outcome_review_due_at": due}
+                    {
+                        "decision_id": d["decision_id"],
+                        "tenant_id": d["tenant_id"],
+                        "outcome_review_due_at": due,
+                    }
                 )
         return reminders

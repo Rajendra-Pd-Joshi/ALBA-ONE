@@ -35,8 +35,16 @@ def calculate_overtime_margin(
     params = load_regulatory_params(config_path, verified_overrides=verified_overrides)
     is_verified, entry, err_msg = check_param_verified(param_key, params)
 
-    low_add = planned_additional_hours_low if planned_additional_hours_low is not None else max(0.0, planned_additional_hours_base - 1.5)
-    high_add = planned_additional_hours_high if planned_additional_hours_high is not None else planned_additional_hours_base + 2.5
+    low_add = (
+        planned_additional_hours_low
+        if planned_additional_hours_low is not None
+        else max(0.0, planned_additional_hours_base - 1.5)
+    )
+    high_add = (
+        planned_additional_hours_high
+        if planned_additional_hours_high is not None
+        else planned_additional_hours_base + 2.5
+    )
 
     inputs = {
         "current_monthly_overtime_hours": current_monthly_overtime_hours,
@@ -55,26 +63,32 @@ def calculate_overtime_margin(
             unit="hours/month",
             method="Gated on verified regulatory parameter in config/regulatory_params.yaml",
             inputs=inputs,
-            assumptions=["Legal cap must be verified by HR/Legal in config/regulatory_params.yaml before execution."],
+            assumptions=[
+                "Legal cap must be verified by HR/Legal in config/regulatory_params.yaml before execution."
+            ],
             warnings=[err_msg],
             disclaimer=LEGAL_DISCLAIMER_EN,
         )
 
     cap = float(entry["value"])
-    margin_From_low = round(cap - (current_monthly_overtime_hours + low_add), 2)
+    margin_from_low = round(cap - (current_monthly_overtime_hours + low_add), 2)
     margin_base = round(cap - (current_monthly_overtime_hours + planned_additional_hours_base), 2)
-    margin_From_high = round(cap - (current_monthly_overtime_hours + high_add), 2)
+    margin_from_high = round(cap - (current_monthly_overtime_hours + high_add), 2)
 
     # Note: in scenario table, "low" margin is the adverse/high-workload case, "high" margin is optimistic
     scenarios = [
-        ScenarioBound("low", f"adverse shift extension (+{high_add}h)", margin_From_high, "hours/month"),
-        ScenarioBound("base", f"planned shift (+{planned_additional_hours_base}h)", margin_base, "hours/month"),
-        ScenarioBound("high", f"optimistic shift (+{low_add}h)", margin_From_low, "hours/month"),
+        ScenarioBound(
+            "low", f"adverse shift extension (+{high_add}h)", margin_from_high, "hours/month"
+        ),
+        ScenarioBound(
+            "base", f"planned shift (+{planned_additional_hours_base}h)", margin_base, "hours/month"
+        ),
+        ScenarioBound("high", f"optimistic shift (+{low_add}h)", margin_from_low, "hours/month"),
     ]
     warnings: list[str] = []
-    if margin_From_high < 0:
+    if margin_from_high < 0:
         warnings.append(
-            f"Adverse scenario exceeds {param_key} cap ({cap}h) by {abs(margin_From_high):.2f}h."
+            f"Adverse scenario exceeds {param_key} cap ({cap}h) by {abs(margin_from_high):.2f}h."
         )
 
     return CalcResult(
@@ -90,7 +104,7 @@ def calculate_overtime_margin(
             "Excludes special-clause (特別条項) exemptions unless separately verified.",
         ],
         scenarios=scenarios,
-        uncertainty_range=(margin_From_high, margin_From_low),
+        uncertainty_range=(margin_from_high, margin_from_low),
         warnings=warnings,
         disclaimer=LEGAL_DISCLAIMER_EN,
     )

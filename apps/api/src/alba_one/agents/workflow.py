@@ -9,13 +9,13 @@ Connects the complete ALBA ONE core loop:
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
-from datetime import datetime, timedelta, timezone
 import json
-from typing import Any
 import uuid
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
-from alba_one.agents.decision_state import transition_decision_state
+from alba_one.agents.decision_state import DecisionStateType, transition_decision_state
 from alba_one.agents.hitl.service import HITLApprovalService
 from alba_one.agents.hypothesis.graph import run_hypothesis_pipeline
 from alba_one.agents.hypothesis.ledger import EvidenceLedger
@@ -48,7 +48,7 @@ class DecisionOSWorkflowService:
     ) -> dict[str, Any]:
         """Execute `POST /api/v1/decisions`: run 2-round hypothesis gathering + Decision Judge and pause at `awaiting_approval`."""
         decision_id = f"dec_{uuid.uuid4().hex[:10]}"
-        state = "draft"
+        state: DecisionStateType = "draft"
         state, _ = transition_decision_state(state, "gathering")
 
         hyp_run = run_hypothesis_pipeline(question, tenant_id=tenant_id, lang=lang)
@@ -69,7 +69,9 @@ class DecisionOSWorkflowService:
                 structured_data=item_dict.get("structured_data", {}),
             )
             if item_dict["source_type"] == "calculator_result":
-                fid = str(item_dict.get("structured_data", {}).get("formula_id") or item_dict["source_id"])
+                fid = str(
+                    item_dict.get("structured_data", {}).get("formula_id") or item_dict["source_id"]
+                )
                 stored_calcs[fid] = item_dict.get("structured_data", {})
                 stored_calcs[item_dict["source_id"]] = item_dict.get("structured_data", {})
 
@@ -85,7 +87,7 @@ class DecisionOSWorkflowService:
         state, _ = transition_decision_state(state, "recommended")
         state, _ = transition_decision_state(state, "awaiting_approval")
 
-        now_utc = datetime.now(timezone.utc)
+        now_utc = datetime.now(UTC)
         record: dict[str, Any] = {
             "decision_id": decision_id,
             "tenant_id": tenant_id,
@@ -110,7 +112,9 @@ class DecisionOSWorkflowService:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entrypoint: `uv run python -m alba_one.agents.workflow "<question>" --lang en|ja`."""
-    parser = argparse.ArgumentParser(description="ALBA ONE Phase 7 End-to-End Decision Judge & HITL CLI")
+    parser = argparse.ArgumentParser(
+        description="ALBA ONE Phase 7 End-to-End Decision Judge & HITL CLI"
+    )
     parser.add_argument("question", help="Decision question in Japanese or English")
     parser.add_argument("--workflow", default="model_release")
     parser.add_argument("--lang", default="en", choices=["ja", "en"])

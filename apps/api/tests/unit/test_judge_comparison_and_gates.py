@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 _BOOTSTRAP = Path(__file__).resolve().parent / "_bootstrap.py"
 if _BOOTSTRAP.is_file():
@@ -91,7 +91,9 @@ class TestJudgeComparisonAndGates(unittest.TestCase):
             locator="value",
             is_regulatory_or_safety=True,
         )
-        cell = ComparisonCell("article36_overtime_margin", "parameters_not_verified", None, "hours/month")
+        cell = ComparisonCell(
+            "article36_overtime_margin", "parameters_not_verified", None, "hours/month"
+        )
         table = _single_criterion_table(spec, cell)
         res = apply_verdict_ceiling_gates(
             proposed_verdict="recommend_approve",
@@ -100,7 +102,10 @@ class TestJudgeComparisonAndGates(unittest.TestCase):
             comparison_table=table,
         )
         self.assertEqual(res.final_verdict, "needs_more_info")
-        self.assertIn("gate_a_hard_constraint_unverified_or_insufficient:article36_overtime_margin", res.gates_applied)
+        self.assertIn(
+            "gate_a_hard_constraint_unverified_or_insufficient:article36_overtime_margin",
+            res.gates_applied,
+        )
         self.assertIsNotNone(res.verdict_overridden_by_rule)
 
     def test_gate_b_soft_criterion_insufficient_caps_at_approve_with_conditions(self) -> None:
@@ -124,11 +129,15 @@ class TestJudgeComparisonAndGates(unittest.TestCase):
             comparison_table=table,
         )
         self.assertEqual(res.final_verdict, "recommend_approve_with_conditions")
-        self.assertIn("gate_b_soft_criterion_unverified_or_insufficient:route_cost_jpy", res.gates_applied)
+        self.assertIn(
+            "gate_b_soft_criterion_unverified_or_insufficient:route_cost_jpy", res.gates_applied
+        )
         self.assertTrue(any("Verify route_cost_jpy" in c for c in res.auto_added_conditions))
 
     def test_gate_c_no_valid_hypotheses_returns_needs_more_info(self) -> None:
-        spec = CriterionSpec("c1", "基準1", "Criterion 1", "ms", "lower_better", "soft_criterion", True, "s", "v")
+        spec = CriterionSpec(
+            "c1", "基準1", "Criterion 1", "ms", "lower_better", "soft_criterion", True, "s", "v"
+        )
         table = ComparisonTable("test", [spec], [], "TODO(owner)", "weights_not_reviewed")
         res = apply_verdict_ceiling_gates(
             proposed_verdict="recommend_approve",
@@ -152,7 +161,9 @@ class TestJudgeComparisonAndGates(unittest.TestCase):
             locator="value",
             hard_limit=0.35,
         )
-        cell = ComparisonCell("sla_breach_probability", "ok", 0.65, "probability", hard_constraint_passed=False)
+        cell = ComparisonCell(
+            "sla_breach_probability", "ok", 0.65, "probability", hard_constraint_passed=False
+        )
         table = _single_criterion_table(spec, cell)
         res = apply_verdict_ceiling_gates(
             proposed_verdict="recommend_approve",
@@ -164,7 +175,9 @@ class TestJudgeComparisonAndGates(unittest.TestCase):
         self.assertIn("gate_d_hard_constraint_violated:sla_breach_probability", res.gates_applied)
 
     def test_gate_e_low_confidence_caps_at_approve_with_conditions(self) -> None:
-        spec = CriterionSpec("c1", "基準1", "Criterion 1", "ms", "lower_better", "soft_criterion", False, "s", "v")
+        spec = CriterionSpec(
+            "c1", "基準1", "Criterion 1", "ms", "lower_better", "soft_criterion", False, "s", "v"
+        )
         table = _single_criterion_table(spec, ComparisonCell("c1", "ok", 10.0, "ms"))
         res = apply_verdict_ceiling_gates(
             proposed_verdict="recommend_approve",
@@ -177,7 +190,9 @@ class TestJudgeComparisonAndGates(unittest.TestCase):
         self.assertIn("gate_e_confidence_below_threshold", res.gates_applied)
 
     def test_gate_f_external_evidence_only_caps_at_approve_with_conditions(self) -> None:
-        spec = CriterionSpec("c1", "基準1", "Criterion 1", "ms", "lower_better", "soft_criterion", False, "s", "v")
+        spec = CriterionSpec(
+            "c1", "基準1", "Criterion 1", "ms", "lower_better", "soft_criterion", False, "s", "v"
+        )
         table = _single_criterion_table(spec, ComparisonCell("c1", "ok", 10.0, "ms"))
         res = apply_verdict_ceiling_gates(
             proposed_verdict="recommend_approve",
@@ -189,7 +204,9 @@ class TestJudgeComparisonAndGates(unittest.TestCase):
         self.assertIn("gate_f_external_evidence_only", res.gates_applied)
 
     def test_gate_g_contradicted_by_higher_confidence_opposing_hypothesis(self) -> None:
-        spec = CriterionSpec("c1", "基準1", "Criterion 1", "ms", "lower_better", "soft_criterion", False, "s", "v")
+        spec = CriterionSpec(
+            "c1", "基準1", "Criterion 1", "ms", "lower_better", "soft_criterion", False, "s", "v"
+        )
         table = _single_criterion_table(spec, ComparisonCell("c1", "ok", 10.0, "ms"))
         res = apply_verdict_ceiling_gates(
             proposed_verdict="recommend_approve",
@@ -205,7 +222,13 @@ class TestJudgeComparisonAndGates(unittest.TestCase):
         self.assertIn("gate_g_contradicted_by_opposing_hypothesis", res.gates_applied)
 
     def test_missing_data_and_weights_not_reviewed_and_jp_en_parity(self) -> None:
-        for wf in ("delivery_planning", "staffing", "vessel_allocation", "model_release", "default"):
+        for wf in (
+            "delivery_planning",
+            "staffing",
+            "vessel_allocation",
+            "model_release",
+            "default",
+        ):
             rev_by, specs = load_decision_criteria(wf)
             self.assertTrue(rev_by.startswith("TODO(owner)"))
             self.assertGreaterEqual(len(specs), 3)

@@ -11,26 +11,26 @@ assert _spec and _spec.loader
 _mod = _ilu.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
 
-from alba_one.retrieval.clarifier import (  # noqa: E402
+from alba_one.retrieval.clarifier import (
     MAX_CLARIFICATION_ROUNDS,
     MAX_QUESTIONS_PER_ROUND,
     analyze_clarification,
 )
-from alba_one.retrieval.grader import (  # noqa: E402
+from alba_one.retrieval.grader import (
     check_answer_supported_by_chunks,
     grade_retrieved_chunks,
 )
-from alba_one.retrieval.guardrail_stub import RetrieverGuardrailStub  # noqa: E402
-from alba_one.retrieval.hybrid import (  # noqa: E402
+from alba_one.retrieval.guardrail_stub import RetrieverGuardrailStub
+from alba_one.retrieval.hybrid import (
     expand_parent_context,
     reciprocal_rank_fusion,
 )
-from alba_one.retrieval.multimodal import (  # noqa: E402
+from alba_one.retrieval.multimodal import (
     MAX_MULTIMODAL_BYTES,
     ingest_multimodal_asset,
 )
-from alba_one.retrieval.query_rewriter import rewrite_queries  # noqa: E402
-from alba_one.retrieval.router import route_query  # noqa: E402
+from alba_one.retrieval.query_rewriter import rewrite_queries
+from alba_one.retrieval.router import route_query
 
 
 class TestRetrievalStages(unittest.TestCase):
@@ -198,7 +198,11 @@ class TestRetrievalStages(unittest.TestCase):
 
     def test_self_rag_grader_and_support_check(self) -> None:
         chunks = [
-            {"chunk_id": "c1", "score": 0.82, "text": "RT-KNT-101 uses VH-REEFER-08 with 4.0h SLA."},
+            {
+                "chunk_id": "c1",
+                "score": 0.82,
+                "text": "RT-KNT-101 uses VH-REEFER-08 with 4.0h SLA.",
+            },
             {"chunk_id": "c2", "score": 0.12, "text": "Unrelated chunk."},
         ]
         graded = grade_retrieved_chunks("RT-KNT-101 SLA", chunks, relevance_threshold=0.35)

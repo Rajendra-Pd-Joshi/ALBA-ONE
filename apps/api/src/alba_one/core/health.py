@@ -57,7 +57,9 @@ async def probe_redis(redis_url: str) -> ComponentStatus:
         try:
             pong = await client.ping()
         finally:
-            await client.aclose()
+            # redis.asyncio clients expose aclose() at runtime (redis>=5);
+            # types-redis stubs lag behind, hence the Any cast.
+            await client.aclose()  # type: ignore[attr-defined]
         ms = round((time.perf_counter() - start) * 1000.0, 2)
         return ComponentStatus("redis", "healthy" if pong else "unhealthy", ms, f"PING={pong}")
     except Exception as exc:
@@ -248,7 +250,9 @@ async def run_deep_health_check(
 ) -> dict[str, Any]:
     """Execute full dependency health checks across Postgres, Redis, Pinecone, Bedrock, and models."""
     cfg = settings or get_settings()
-    live_net = cfg.startup_ping_enabled if probe_external_network is None else probe_external_network
+    live_net = (
+        cfg.startup_ping_enabled if probe_external_network is None else probe_external_network
+    )
 
     pg_status = await probe_postgres()
     redis_status = await probe_redis(cfg.redis_url)

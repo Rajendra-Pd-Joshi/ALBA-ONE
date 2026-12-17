@@ -9,8 +9,8 @@ Verifies:
 
 from __future__ import annotations
 
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 _BOOTSTRAP = Path(__file__).resolve().parents[2] / "unit" / "_bootstrap.py"
 if _BOOTSTRAP.is_file():
@@ -20,13 +20,17 @@ from alba_one.mcp_servers.base import MCPAuthError, MCPToolExecutionError
 from alba_one.mcp_servers.handlers import get_server_runtime, invoke_mcp_tool
 
 
-class TestMCPContract_regulatory_jp(unittest.TestCase):
+class TestMCPContractRegulatoryJp(unittest.TestCase):
     """Contract tests for `regulatory_jp` (`external` class, profile `external`)."""
 
     def test_valid_call_and_audit_log(self) -> None:
         rt = get_server_runtime("regulatory_jp")
         before_count = len(rt.audit_log)
-        args = {'topic': '労働基準法第36条 時間外労働上限', 'tenant_id': 'tenant_alba_demo', 'lang': 'ja'}
+        args = {
+            "topic": "労働基準法第36条 時間外労働上限",
+            "tenant_id": "tenant_alba_demo",
+            "lang": "ja",
+        }
         res = invoke_mcp_tool(
             "regulatory_jp",
             "lookup_jp_regulation",
@@ -54,7 +58,11 @@ class TestMCPContract_regulatory_jp(unittest.TestCase):
         self.assertIn("SCHEMA", ctx.exception.code)
 
     def test_invalid_bearer_token_rejected(self) -> None:
-        args = {'topic': '労働基準法第36条 時間外労働上限', 'tenant_id': 'tenant_alba_demo', 'lang': 'ja'}
+        args = {
+            "topic": "労働基準法第36条 時間外労働上限",
+            "tenant_id": "tenant_alba_demo",
+            "lang": "ja",
+        }
         with self.assertRaises(MCPAuthError):
             invoke_mcp_tool(
                 "regulatory_jp",
@@ -65,7 +73,11 @@ class TestMCPContract_regulatory_jp(unittest.TestCase):
             )
 
     def test_timeout_enforced(self) -> None:
-        args = {'topic': '労働基準法第36条 時間外労働上限', 'tenant_id': 'tenant_alba_demo', 'lang': 'ja'}
+        args = {
+            "topic": "労働基準法第36条 時間外労働上限",
+            "tenant_id": "tenant_alba_demo",
+            "lang": "ja",
+        }
         with self.assertRaises(TimeoutError):
             invoke_mcp_tool(
                 "regulatory_jp",

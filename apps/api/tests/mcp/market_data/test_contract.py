@@ -9,8 +9,8 @@ Verifies:
 
 from __future__ import annotations
 
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 _BOOTSTRAP = Path(__file__).resolve().parents[2] / "unit" / "_bootstrap.py"
 if _BOOTSTRAP.is_file():
@@ -20,13 +20,13 @@ from alba_one.mcp_servers.base import MCPAuthError, MCPToolExecutionError
 from alba_one.mcp_servers.handlers import get_server_runtime, invoke_mcp_tool
 
 
-class TestMCPContract_market_data(unittest.TestCase):
+class TestMCPContractMarketData(unittest.TestCase):
     """Contract tests for `market_data` (`external` class, profile `external`)."""
 
     def test_valid_call_and_audit_log(self) -> None:
         rt = get_server_runtime("market_data")
         before_count = len(rt.audit_log)
-        args = {'index_code': 'USDJPY', 'tenant_id': 'tenant_alba_demo', 'lang': 'ja'}
+        args = {"index_code": "USDJPY", "tenant_id": "tenant_alba_demo", "lang": "ja"}
         res = invoke_mcp_tool(
             "market_data",
             "get_market_indices",
@@ -54,7 +54,7 @@ class TestMCPContract_market_data(unittest.TestCase):
         self.assertIn("SCHEMA", ctx.exception.code)
 
     def test_invalid_bearer_token_rejected(self) -> None:
-        args = {'index_code': 'USDJPY', 'tenant_id': 'tenant_alba_demo', 'lang': 'ja'}
+        args = {"index_code": "USDJPY", "tenant_id": "tenant_alba_demo", "lang": "ja"}
         with self.assertRaises(MCPAuthError):
             invoke_mcp_tool(
                 "market_data",
@@ -65,7 +65,7 @@ class TestMCPContract_market_data(unittest.TestCase):
             )
 
     def test_timeout_enforced(self) -> None:
-        args = {'index_code': 'USDJPY', 'tenant_id': 'tenant_alba_demo', 'lang': 'ja'}
+        args = {"index_code": "USDJPY", "tenant_id": "tenant_alba_demo", "lang": "ja"}
         with self.assertRaises(TimeoutError):
             invoke_mcp_tool(
                 "market_data",

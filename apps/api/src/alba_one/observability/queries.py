@@ -14,12 +14,16 @@ Per Phase 9 User Answer 1:
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
-import math
 from typing import Any, Literal
 
-from alba_one.observability.cost import PriceTableConfig, convert_usd_to_configured_jpy, load_price_table
+from alba_one.observability.cost import (
+    PriceTableConfig,
+    convert_usd_to_configured_jpy,
+    load_price_table,
+)
 from alba_one.observability.spans import SpanRecord
 
 
@@ -36,12 +40,14 @@ def compute_percentile_cont(values: Sequence[float], p: float) -> float:
     if n == 1:
         return round(sorted_vals[0], 4)
     pos = p * (n - 1)
-    lower_idx = int(math.floor(pos))
-    upper_idx = int(math.ceil(pos))
+    lower_idx = math.floor(pos)
+    upper_idx = math.ceil(pos)
     if lower_idx == upper_idx:
         return round(sorted_vals[lower_idx], 4)
     weight = pos - lower_idx
-    interpolated = sorted_vals[lower_idx] + weight * (sorted_vals[upper_idx] - sorted_vals[lower_idx])
+    interpolated = sorted_vals[lower_idx] + weight * (
+        sorted_vals[upper_idx] - sorted_vals[lower_idx]
+    )
     return round(interpolated, 4)
 
 
@@ -110,7 +116,11 @@ def aggregate_decision_run_metrics(
 ) -> DecisionRunMetrics:
     """Aggregate raw `SpanRecord` rows for `(tenant_id, decision_id, run_id)`."""
     pt = price_table or load_price_table()
-    run_spans = [s for s in spans if s.tenant_id == tenant_id and (s.run_id == run_id or s.decision_id == decision_id)]
+    run_spans = [
+        s
+        for s in spans
+        if s.tenant_id == tenant_id and (s.run_id == run_id or s.decision_id == decision_id)
+    ]
 
     per_stage: dict[str, float] = {}
     tok_in = 0
@@ -133,7 +143,9 @@ def aggregate_decision_run_metrics(
         if s.kind == "mcp_tool":
             tool_calls += 1
         if s.kind == "guardrail":
-            key = "blocked" if s.status == "blocked" else ("error" if s.status == "error" else "pass")
+            key = (
+                "blocked" if s.status == "blocked" else ("error" if s.status == "error" else "pass")
+            )
             gr_counts[key] = gr_counts.get(key, 0) + 1
         if s.cost_amount is None:
             unpriced += 1
@@ -181,6 +193,7 @@ def summarize_spans_grouped(
     filtered = [s for s in spans if (tenant_id is None or s.tenant_id == tenant_id)]
 
     buckets: dict[str, list[SpanRecord]] = {}
+    key: str
     for s in filtered:
         if group_by == "stage":
             key = s.phase_step

@@ -184,7 +184,9 @@ class Settings(BaseSettings):
         raw = json.loads(self.gateway_extra_headers_json or "{}")
         return {str(k): str(v) for k, v in raw.items()}
 
-    def get_model_prices(self, catalog: dict[str, Any] | None = None) -> dict[str, dict[str, float]]:
+    def get_model_prices(
+        self, catalog: dict[str, Any] | None = None
+    ) -> dict[str, dict[str, float]]:
         return parse_model_prices(self.model_prices_json, catalog=catalog)
 
     def eval_judge_warning(self) -> str | None:
@@ -195,7 +197,7 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """Load settings from environment/.env, raising a clear error naming any missing variable."""
     try:
-        return Settings()  # type: ignore[call-arg]
+        return Settings()
     except ValidationError as exc:
         missing_fields = [str(err["loc"][0]).upper() for err in exc.errors() if err.get("loc")]
         if missing_fields:

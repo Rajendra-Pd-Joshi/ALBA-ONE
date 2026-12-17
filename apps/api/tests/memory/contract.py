@@ -12,8 +12,8 @@ Every `LongTermMemoryPort` adapter (`in_memory`, `mem0`, `langmem`) must pass th
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import unittest
+from collections.abc import Callable
 
 from alba_one.memory.long_term import LongTermMemoryPort, MemoryService
 

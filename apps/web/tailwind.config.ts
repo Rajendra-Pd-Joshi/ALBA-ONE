@@ -52,7 +52,11 @@ const config: Config = {
   content: ["./src/**/*.{ts,tsx}"],
   theme: {
     colors: ALBA_BRAND_COLORS,
-    fontFamily: ALBA_BRAND_FONTS,
+    fontFamily: {
+      ja: [...ALBA_BRAND_FONTS.ja],
+      sans: [...ALBA_BRAND_FONTS.sans],
+      display: [...ALBA_BRAND_FONTS.display],
+    },
     extend: {
       boxShadow: {
         none: "none",

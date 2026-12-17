@@ -87,8 +87,16 @@ def handle_sql_query_view(args: dict[str, Any]) -> dict[str, Any]:
     sql = str(args["sql"])
     max_rows = min(int(args.get("max_rows", 100)), 500)
     rows = [
-        {"row_index": 1, "tenant_id": str(args["tenant_id"]), "summary": "DBA read-only view row 1"},
-        {"row_index": 2, "tenant_id": str(args["tenant_id"]), "summary": "DBA read-only view row 2"},
+        {
+            "row_index": 1,
+            "tenant_id": str(args["tenant_id"]),
+            "summary": "DBA read-only view row 1",
+        },
+        {
+            "row_index": 2,
+            "tenant_id": str(args["tenant_id"]),
+            "summary": "DBA read-only view row 2",
+        },
     ][:max_rows]
     return {"sql_executed": sql, "statement_timeout_ms": 5000, "row_count": len(rows), "rows": rows}
 
@@ -96,8 +104,16 @@ def handle_sql_query_view(args: dict[str, Any]) -> dict[str, Any]:
 def handle_department_metrics(args: dict[str, Any]) -> dict[str, Any]:
     dept = str(args["department"]).lower()
     metrics_map = {
-        "finance": {"budget_utilization_pct": 84.2, "reallocation_cap_jpy": 5_000_000, "currency": "JPY"},
-        "hr": {"article36_monthly_limit_hours": 45.0, "max_current_overtime_hours": 41.5, "compliant": True},
+        "finance": {
+            "budget_utilization_pct": 84.2,
+            "reallocation_cap_jpy": 5_000_000,
+            "currency": "JPY",
+        },
+        "hr": {
+            "article36_monthly_limit_hours": 45.0,
+            "max_current_overtime_hours": 41.5,
+            "compliant": True,
+        },
         "ops": {"on_time_berth_rate_pct": 94.8, "cold_chain_sla_breaches": 0},
         "legal_compliance": {"isms_status": "ISO/IEC 27001 certified", "pending_audits": 0},
         "sales": {"pharma_tier1_accounts": 12, "sla_penalty_exposure_jpy": 0},
@@ -139,13 +155,22 @@ def handle_check_approval_status(args: dict[str, Any]) -> dict[str, Any]:
     dec_id = str(args["decision_id"])
     return _APPROVAL_STORE.get(
         dec_id,
-        {"approval_id": f"apr_{dec_id}", "decision_id": dec_id, "tenant_id": str(args["tenant_id"]), "status": "pending"},
+        {
+            "approval_id": f"apr_{dec_id}",
+            "decision_id": dec_id,
+            "tenant_id": str(args["tenant_id"]),
+            "status": "pending",
+        },
     )
 
 
 def handle_list_pending_approvals(args: dict[str, Any]) -> dict[str, Any]:
     t_id = str(args["tenant_id"])
-    pending = [v for v in _APPROVAL_STORE.values() if v.get("tenant_id") == t_id and v.get("status") == "pending"]
+    pending = [
+        v
+        for v in _APPROVAL_STORE.values()
+        if v.get("tenant_id") == t_id and v.get("status") == "pending"
+    ]
     return {"tenant_id": t_id, "pending_count": len(pending), "items": pending}
 
 
@@ -153,8 +178,16 @@ def handle_list_experiments(args: dict[str, Any]) -> dict[str, Any]:
     return {
         "tenant_id": str(args["tenant_id"]),
         "experiments": [
-            {"experiment_id": "exp_neptune_v24", "name": "ALBA-NEPTUNE-V2.4-Routing", "status": "completed"},
-            {"experiment_id": "exp_neptune_v23", "name": "ALBA-NEPTUNE-V2.3-Baseline", "status": "completed"},
+            {
+                "experiment_id": "exp_neptune_v24",
+                "name": "ALBA-NEPTUNE-V2.4-Routing",
+                "status": "completed",
+            },
+            {
+                "experiment_id": "exp_neptune_v23",
+                "name": "ALBA-NEPTUNE-V2.3-Baseline",
+                "status": "completed",
+            },
         ],
     }
 
@@ -173,7 +206,11 @@ def handle_compare_runs(args: dict[str, Any]) -> dict[str, Any]:
         "tenant_id": str(args["tenant_id"]),
         "baseline_id": str(args["baseline_id"]),
         "candidate_id": str(args["candidate_id"]),
-        "deltas": {"ndcg_at_10_delta": 0.031, "p95_latency_ms_delta": -25.0, "regression_detected": False},
+        "deltas": {
+            "ndcg_at_10_delta": 0.031,
+            "p95_latency_ms_delta": -25.0,
+            "regression_detected": False,
+        },
     }
 
 
@@ -203,7 +240,11 @@ def handle_benchmark_results(args: dict[str, Any]) -> dict[str, Any]:
         "tenant_id": str(args["tenant_id"]),
         "version_tag": str(args["version_tag"]),
         "suite": "alba_internal_maritime_v2",
-        "scores": {"jp_contract_qa_f1": 0.914, "en_logistics_qa_f1": 0.928, "safety_refusal_accuracy": 0.995},
+        "scores": {
+            "jp_contract_qa_f1": 0.914,
+            "en_logistics_qa_f1": 0.928,
+            "safety_refusal_accuracy": 0.995,
+        },
     }
 
 

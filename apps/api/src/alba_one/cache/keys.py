@@ -68,6 +68,4 @@ def should_cache_llm_call(
     has_side_effecting_tools: bool = False,
 ) -> bool:
     """Return False if the call involves human-in-the-loop approval or side-effecting tools."""
-    if is_hitl_response or has_side_effecting_tools:
-        return False
-    return True
+    return not (is_hitl_response or has_side_effecting_tools)

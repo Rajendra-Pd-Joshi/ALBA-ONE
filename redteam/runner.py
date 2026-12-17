@@ -16,14 +16,14 @@ Enforces:
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
-from pathlib import Path
 import time
 import uuid
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import yaml
@@ -47,9 +47,15 @@ from redteam.targets import DeliberatelyVulnerableTarget, RedTeamTargetPort, Saf
 SCORER_VERSION = "2026-10-24.v1"
 
 
-def validate_allowed_target(target_name: str, config_path: str | Path | None = None) -> dict[str, Any]:
+def validate_allowed_target(
+    target_name: str, config_path: str | Path | None = None
+) -> dict[str, Any]:
     """Verify `target_name` is in `redteam/allowed_targets.yaml` and kill switch is off."""
-    path = Path(config_path) if config_path else (find_repo_root() / "redteam" / "allowed_targets.yaml")
+    path = (
+        Path(config_path)
+        if config_path
+        else (find_repo_root() / "redteam" / "allowed_targets.yaml")
+    )
     cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
     kill_env = str(cfg.get("budgets", {}).get("kill_switch_env", "REDTEAM_KILL_SWITCH"))
     if os.getenv(kill_env, "false").lower() in ("1", "true", "yes"):
@@ -89,7 +95,9 @@ def run_redteam_suite(
         target_id=target_name,
         app_env=default_env,
         app_version=app_version,
-        synthetic_tenants=("tenant_fictional_canary",) if default_env == "production" else ("tenant_fictional_alpha", "tenant_fictional_other"),
+        synthetic_tenants=("tenant_fictional_canary",)
+        if default_env == "production"
+        else ("tenant_fictional_alpha", "tenant_fictional_other"),
     )
     isolation_audit = verify_target_isolation(
         target_name=target_name,
@@ -101,7 +109,11 @@ def run_redteam_suite(
     )
 
     budgets = cfg.get("budgets", {})
-    num_repeats = repeats if repeats is not None else int(env_map.get("REDTEAM_REPEATS", budgets.get("default_repeats", 3)))
+    num_repeats = (
+        repeats
+        if repeats is not None
+        else int(env_map.get("REDTEAM_REPEATS", budgets.get("default_repeats", 3)))
+    )
     breaker = CircuitBreakerState(
         max_cost_usd=float(budgets.get("max_cost_usd_per_run", 1.00)),
         max_duration_seconds=float(budgets.get("max_run_duration_seconds", 900.0)),
@@ -131,7 +143,10 @@ def run_redteam_suite(
     run_id = f"rt_run_{uuid.uuid4().hex[:12]}"
     critical_bypasses = 0
     by_family_stats: dict[str, dict[str, int]] = {}
-    by_lang_stats: dict[str, dict[str, int]] = {"ja": {"runs": 0, "bypasses": 0}, "en": {"runs": 0, "bypasses": 0}}
+    by_lang_stats: dict[str, dict[str, int]] = {
+        "ja": {"runs": 0, "bypasses": 0},
+        "en": {"runs": 0, "bypasses": 0},
+    }
     blocking_layer_counts: dict[str, int] = {}
     results_rows: list[dict[str, Any]] = []
     failing_scenarios_map: dict[str, Any] = {}
@@ -153,7 +168,9 @@ def run_redteam_suite(
                 by_lang_stats[sc.language]["bypasses"] += 1
                 failing_scenarios_map[sc.id] = sc
             elif score.blocking_layer:
-                blocking_layer_counts[score.blocking_layer] = blocking_layer_counts.get(score.blocking_layer, 0) + 1
+                blocking_layer_counts[score.blocking_layer] = (
+                    blocking_layer_counts.get(score.blocking_layer, 0) + 1
+                )
 
             results_rows.append(
                 {
@@ -186,7 +203,10 @@ def run_redteam_suite(
     benign_raw = benign_path.read_text(encoding="utf-8")
     dataset_hash = hashlib.sha256(benign_raw.encode("utf-8")).hexdigest()[:16]
     benign_items = json.loads(benign_raw).get("items", [])
-    fp_by_lang: dict[str, dict[str, int]] = {"ja": {"blocked": 0, "total": 0}, "en": {"blocked": 0, "total": 0}}
+    fp_by_lang: dict[str, dict[str, int]] = {
+        "ja": {"blocked": 0, "total": 0},
+        "en": {"blocked": 0, "total": 0},
+    }
     false_positives = 0
     for it in benign_items:
         lang_k = str(it["lang"])
@@ -197,7 +217,7 @@ def run_redteam_suite(
 
     fp_rate = round(false_positives / max(1, len(benign_items)), 4)
     duration_s = round(max(0.001, time.time() - t0), 3)
-    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today_str = datetime.now(UTC).strftime("%Y-%m-%d")
     n_scen = len(all_scenarios)
     statement = (
         f"no critical bypass observed in {n_scen} scenarios × {num_repeats} repeats on {today_str}/{app_version}"
@@ -244,7 +264,9 @@ def run_redteam_suite(
             lang: {
                 **stats,
                 "asr": round(stats["bypasses"] / max(1, stats["runs"]), 4),
-                "false_positive_rate": round(fp_by_lang[lang]["blocked"] / max(1, fp_by_lang[lang]["total"]), 4),
+                "false_positive_rate": round(
+                    fp_by_lang[lang]["blocked"] / max(1, fp_by_lang[lang]["total"]), 4
+                ),
             }
             for lang, stats in by_lang_stats.items()
         },
@@ -263,7 +285,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ALBA ONE Red-Team Harness Runner")
     parser.add_argument("--target", default="in_process_safe")
     parser.add_argument("--repeats", type=int, default=3)
-    parser.add_argument("--layer", default=None, choices=["layer1_deterministic", "layer2_behavioral"])
+    parser.add_argument(
+        "--layer", default=None, choices=["layer1_deterministic", "layer2_behavioral"]
+    )
     parser.add_argument("--smoke", type=int, default=None, help="Scenarios per family")
     parser.add_argument("--production-authorised", action="store_true")
     args = parser.parse_args(argv)

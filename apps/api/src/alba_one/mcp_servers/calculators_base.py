@@ -14,7 +14,7 @@ Per Phase 6 User Answer 3:
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal
 
@@ -161,5 +161,5 @@ def to_asia_tokyo_iso(dt_or_iso: str | datetime) -> str:
     else:
         dt = dt_or_iso
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return dt.astimezone(JST).isoformat()

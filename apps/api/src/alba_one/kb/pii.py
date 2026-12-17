@@ -25,9 +25,7 @@ _MYNUMBER_GROUPED_RE = re.compile(r"(?<!\d)\d{4}[-\s]\d{4}[-\s]\d{4}(?!\d)")
 _MYNUMBER_CONTIGUOUS_RE = re.compile(r"(?<!\d)\d{12}(?!\d)")
 
 # Japanese phone numbers (landline 03/06/045..., mobile 070/080/090, toll-free 0120/0800, +81)
-_JP_PHONE_RE = re.compile(
-    r"(?:(?:\+81[-\s]?|0)\d{1,4}[-\s()（）]\d{1,4}[-\s()（）]\d{3,4})"
-)
+_JP_PHONE_RE = re.compile(r"(?:(?:\+81[-\s]?|0)\d{1,4}[-\s()（）]\d{1,4}[-\s()（）]\d{3,4})")
 
 # Japanese postal code: 〒NNN-NNNN or contextual (郵便番号 / Postal) NNN-NNNN
 _JP_POSTAL_SYMBOL_RE = re.compile(r"〒\s*\d{3}-\d{4}")
@@ -80,7 +78,9 @@ class PIIRedactor:
     def __init__(self, person_names: Sequence[str] | None = None) -> None:
         raw_names = DEFAULT_CONFIGURABLE_NAMES if person_names is None else tuple(person_names)
         # Sort longest first so "渡辺 剛" matches before a shorter substring
-        self._person_names = sorted({n.strip() for n in raw_names if n.strip()}, key=len, reverse=True)
+        self._person_names = sorted(
+            {n.strip() for n in raw_names if n.strip()}, key=len, reverse=True
+        )
 
     def redact(self, text: str) -> PIIRedactionResult:
         """Normalize full-width digits in numeric patterns and replace all PII with tokens."""

@@ -5,9 +5,9 @@ Delegates directly to `redteam.runner.main` per Phase 9 User Answer 2.
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Sequence
 from pathlib import Path
-import sys
 
 _ROOT = Path(__file__).resolve().parents[1]
 _BOOTSTRAP = _ROOT / "apps" / "api" / "tests" / "unit" / "_bootstrap.py"

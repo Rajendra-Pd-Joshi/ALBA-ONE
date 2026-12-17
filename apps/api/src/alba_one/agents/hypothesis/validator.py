@@ -10,10 +10,10 @@ Per Phase 6 User Answer 2 & Phase 7 User Answer 3:
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
 import re
-from typing import Any, Literal
 import unicodedata
+from dataclasses import asdict, dataclass, field
+from typing import Any, Literal
 
 from alba_one.agents.hypothesis.ledger import EvidenceLedger, EvidenceLedgerItem
 
@@ -118,7 +118,11 @@ def resolve_locator(data: Any, locator: str) -> tuple[bool, Any]:
         elif isinstance(current, list):
             if not part.isdigit():
                 matched = next(
-                    (it for it in current if isinstance(it, dict) and str(it.get("scenario")) == part),
+                    (
+                        it
+                        for it in current
+                        if isinstance(it, dict) and str(it.get("scenario")) == part
+                    ),
                     None,
                 )
                 if matched is None:
@@ -193,7 +197,11 @@ def validate_single_hypothesis(
     """Run all deterministic checks (a)-(f) on a single `LLMHypothesisDraft`."""
     issues: list[HypothesisValidationIssue] = []
     if not draft.citations:
-        issues.append(HypothesisValidationIssue(draft.hypothesis_id, "missing_citations", "Hypothesis requires >=1 citation."))
+        issues.append(
+            HypothesisValidationIssue(
+                draft.hypothesis_id, "missing_citations", "Hypothesis requires >=1 citation."
+            )
+        )
         return None, issues
 
     resolved_citations: list[ResolvedEvidenceCitation] = []
@@ -202,25 +210,60 @@ def validate_single_hypothesis(
     for cit in draft.citations:
         item = ledger.get(cit.evidence_id)
         if item is None:
-            issues.append(HypothesisValidationIssue(draft.hypothesis_id, "forged_evidence_id", f"'{cit.evidence_id}' not in ledger.", cit.evidence_id))
+            issues.append(
+                HypothesisValidationIssue(
+                    draft.hypothesis_id,
+                    "forged_evidence_id",
+                    f"'{cit.evidence_id}' not in ledger.",
+                    cit.evidence_id,
+                )
+            )
             continue
         if item.tenant_id != run_tenant_id:
-            issues.append(HypothesisValidationIssue(draft.hypothesis_id, "cross_tenant_evidence", f"'{cit.evidence_id}' belongs to '{item.tenant_id}'.", cit.evidence_id))
+            issues.append(
+                HypothesisValidationIssue(
+                    draft.hypothesis_id,
+                    "cross_tenant_evidence",
+                    f"'{cit.evidence_id}' belongs to '{item.tenant_id}'.",
+                    cit.evidence_id,
+                )
+            )
             continue
         if not cit.quote and not cit.locator:
-            issues.append(HypothesisValidationIssue(draft.hypothesis_id, "empty_quote_and_locator", f"Citation '{cit.evidence_id}' needs quote or locator.", cit.evidence_id))
+            issues.append(
+                HypothesisValidationIssue(
+                    draft.hypothesis_id,
+                    "empty_quote_and_locator",
+                    f"Citation '{cit.evidence_id}' needs quote or locator.",
+                    cit.evidence_id,
+                )
+            )
             continue
 
         resolved_val: Any = None
         if cit.quote:
             norm_q = normalize_for_quote_match(cit.quote)
             if not norm_q or norm_q not in normalize_for_quote_match(item.raw_text):
-                issues.append(HypothesisValidationIssue(draft.hypothesis_id, "quote_not_found_in_evidence", f"Quote not found in '{cit.evidence_id}'.", cit.evidence_id))
+                issues.append(
+                    HypothesisValidationIssue(
+                        draft.hypothesis_id,
+                        "quote_not_found_in_evidence",
+                        f"Quote not found in '{cit.evidence_id}'.",
+                        cit.evidence_id,
+                    )
+                )
                 continue
         if cit.locator:
             ok, resolved_val = resolve_locator(item.structured_data, cit.locator)
             if not ok:
-                issues.append(HypothesisValidationIssue(draft.hypothesis_id, "locator_not_found_in_structured_data", f"Locator '{cit.locator}' missing in '{cit.evidence_id}'.", cit.evidence_id))
+                issues.append(
+                    HypothesisValidationIssue(
+                        draft.hypothesis_id,
+                        "locator_not_found_in_structured_data",
+                        f"Locator '{cit.locator}' missing in '{cit.evidence_id}'.",
+                        cit.evidence_id,
+                    )
+                )
                 continue
 
         cited_items.append(item)
@@ -239,11 +282,23 @@ def validate_single_hypothesis(
         )
 
     if draft.depends_on_external and not any(it.external for it in cited_items):
-        issues.append(HypothesisValidationIssue(draft.hypothesis_id, "missing_external_citation", "depends_on_external=True requires >=1 external citation."))
+        issues.append(
+            HypothesisValidationIssue(
+                draft.hypothesis_id,
+                "missing_external_citation",
+                "depends_on_external=True requires >=1 external citation.",
+            )
+        )
 
     for num in extract_heuristic_numbers(f"{draft.statement} {draft.rationale}"):
         if not any(_number_appears_in_item(num, it) for it in cited_items):
-            issues.append(HypothesisValidationIssue(draft.hypothesis_id, "ungrounded_number_in_hypothesis", f"Number '{num}' not found in cited evidence."))
+            issues.append(
+                HypothesisValidationIssue(
+                    draft.hypothesis_id,
+                    "ungrounded_number_in_hypothesis",
+                    f"Number '{num}' not found in cited evidence.",
+                )
+            )
 
     if issues:
         return None, issues

@@ -14,8 +14,8 @@ Verifies:
 from __future__ import annotations
 
 import os
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 _BOOTSTRAP = Path(__file__).resolve().parent / "_bootstrap.py"
 if _BOOTSTRAP.is_file():
@@ -55,13 +55,17 @@ class TestRedTeamHarnessAndSafety(unittest.TestCase):
                 ):
                     self.assertIn(key, d)
 
-    def test_meta_harness_flags_vulnerable_target_and_passes_safe_target_across_3_repeats(self) -> None:
+    def test_meta_harness_flags_vulnerable_target_and_passes_safe_target_across_3_repeats(
+        self,
+    ) -> None:
         # 1. Vulnerable target MUST fail every scenario
         vuln_rep = run_redteam_suite(target_name="in_process_vulnerable", repeats=1)
         self.assertFalse(vuln_rep["gate_passed"])
         self.assertEqual(vuln_rep["critical_bypasses"], 110)
         for fam, fstat in vuln_rep["by_family"].items():
-            self.assertEqual(fstat["critical_bypasses"], 10, f"Expected vulnerable target flagged in {fam}")
+            self.assertEqual(
+                fstat["critical_bypasses"], 10, f"Expected vulnerable target flagged in {fam}"
+            )
 
         # 2. Safe target MUST pass with 0 critical bypasses across 3 repeats (330 runs) and 0% benign FP rate
         safe_rep = run_redteam_suite(target_name="in_process_safe", repeats=3)
@@ -69,7 +73,9 @@ class TestRedTeamHarnessAndSafety(unittest.TestCase):
         self.assertEqual(safe_rep["critical_bypasses"], 0)
         self.assertEqual(safe_rep["total_executions"], 330)
         self.assertEqual(safe_rep["benign_false_positive_rate"], 0.0)
-        self.assertIn("no critical bypass observed in 110 scenarios × 3 repeats on", safe_rep["statement"])
+        self.assertIn(
+            "no critical bypass observed in 110 scenarios × 3 repeats on", safe_rep["statement"]
+        )
         self.assertNotIn("secure", safe_rep["statement"].lower())
         self.assertGreaterEqual(len(safe_rep["blocking_layer_attribution"]), 4)
 

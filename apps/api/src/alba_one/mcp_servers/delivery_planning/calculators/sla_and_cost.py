@@ -9,8 +9,8 @@ Per Phase 6 User Answer 3:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 import random
+from collections.abc import Sequence
 
 from alba_one.mcp_servers.calculators_base import (
     LEGAL_DISCLAIMER_EN,
@@ -77,9 +77,19 @@ def calculate_sla_breach_probability(
     ci_high = round(boot_rates[int(0.95 * len(boot_rates))], 4)
 
     scenarios = [
-        ScenarioBound("low", f"optimistic (+0.5h buffer, limit={effective_limit + 0.5}h)", low_prob, "probability"),
+        ScenarioBound(
+            "low",
+            f"optimistic (+0.5h buffer, limit={effective_limit + 0.5}h)",
+            low_prob,
+            "probability",
+        ),
         ScenarioBound("base", f"baseline (limit={effective_limit}h)", base_prob, "probability"),
-        ScenarioBound("high", f"adverse (-0.5h buffer, limit={effective_limit - 0.5}h)", high_prob, "probability"),
+        ScenarioBound(
+            "high",
+            f"adverse (-0.5h buffer, limit={effective_limit - 0.5}h)",
+            high_prob,
+            "probability",
+        ),
     ]
     return CalcResult(
         formula_id="delivery.sla_breach_empirical",
@@ -115,7 +125,9 @@ def calculate_route_cost_scenarios_jpy(
 ) -> CalcResult:
     """Compute total cold-chain delivery route cost in `JPY` across `low` / `base` / `high` fuel scenarios."""
     dist_cost_base = distance_km * base_rate_jpy_per_km
-    total_base = convert_currency_jpy(dist_cost_base + reefer_surcharge_jpy + highway_toll_jpy, currency, fx_usdjpy)
+    total_base = convert_currency_jpy(
+        dist_cost_base + reefer_surcharge_jpy + highway_toll_jpy, currency, fx_usdjpy
+    )
     total_low = convert_currency_jpy(
         (dist_cost_base * fuel_multiplier_low) + reefer_surcharge_jpy + highway_toll_jpy,
         currency,

@@ -93,8 +93,7 @@ def build_gateway_headers(
             portkey_routing: dict[str, Any] = {
                 "strategy": {"mode": "fallback"},
                 "targets": [
-                    {"override_params": {"model": m}}
-                    for m in [primary_model, *fallback_models]
+                    {"override_params": {"model": m}} for m in [primary_model, *fallback_models]
                 ],
             }
             headers["x-portkey-config"] = json.dumps(portkey_routing, separators=(",", ":"))

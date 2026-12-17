@@ -17,8 +17,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 import yaml
 
@@ -45,7 +45,9 @@ class TestMCPRegistryDriftAndContracts(unittest.TestCase):
         self.assertEqual(len(external), 9)
 
     def test_no_drift_between_registry_and_filesystem_compose_pyproject_docs(self) -> None:
-        compose_raw = yaml.safe_load((self.root / "infra" / "docker-compose.yml").read_text(encoding="utf-8"))
+        compose_raw = yaml.safe_load(
+            (self.root / "infra" / "docker-compose.yml").read_text(encoding="utf-8")
+        )
         compose_services = set(compose_raw.get("services", {}).keys())
         pyproject_text = (self.root / "apps" / "api" / "pyproject.toml").read_text(encoding="utf-8")
         catalog_text = (self.root / "docs" / "MCP_CATALOG.md").read_text(encoding="utf-8")
@@ -54,7 +56,9 @@ class TestMCPRegistryDriftAndContracts(unittest.TestCase):
         for name, entry in self.registry.items():
             svc_name = f"mcp-{name}"
             self.assertIn(svc_name, compose_services, f"Missing compose service {svc_name}")
-            self.assertIn(entry.image_extra, pyproject_text, f"Missing pyproject extra {entry.image_extra}")
+            self.assertIn(
+                entry.image_extra, pyproject_text, f"Missing pyproject extra {entry.image_extra}"
+            )
             self.assertIn(name, catalog_text, f"Missing {name} in docs/MCP_CATALOG.md")
 
             srv_dir = mcp_servers_dir / name
@@ -71,7 +75,9 @@ class TestMCPRegistryDriftAndContracts(unittest.TestCase):
             self.assertGreaterEqual(len(items), 15, f"Golden {name}.json has <15 items")
             ja_items = [it for it in items if it.get("lang") == "ja"]
             en_items = [it for it in items if it.get("lang") == "en"]
-            self.assertEqual(len(ja_items), len(en_items), f"Golden {name}.json must be 50/50 JP/EN")
+            self.assertEqual(
+                len(ja_items), len(en_items), f"Golden {name}.json must be 50/50 JP/EN"
+            )
             self.assertTrue(all(it.get("status") == "draft" for it in items))
 
             eval_file = self.root / "evals" / "mcp" / f"{name}_eval.py"
@@ -80,7 +86,9 @@ class TestMCPRegistryDriftAndContracts(unittest.TestCase):
     def test_all_22_server_contract_suites_pass(self) -> None:
         for name in self.registry:
             contract_path = self.root / "apps" / "api" / "tests" / "mcp" / name / "test_contract.py"
-            spec = importlib.util.spec_from_file_location(f"test_contract_{name}", str(contract_path))
+            spec = importlib.util.spec_from_file_location(
+                f"test_contract_{name}", str(contract_path)
+            )
             self.assertIsNotNone(spec)
             assert spec is not None and spec.loader is not None
             mod = importlib.util.module_from_spec(spec)
@@ -88,7 +96,9 @@ class TestMCPRegistryDriftAndContracts(unittest.TestCase):
             suite = unittest.defaultTestLoader.loadTestsFromModule(mod)
             result = unittest.TestResult()
             suite.run(result)
-            self.assertEqual(len(result.failures), 0, f"Contract failure in {name}: {result.failures}")
+            self.assertEqual(
+                len(result.failures), 0, f"Contract failure in {name}: {result.failures}"
+            )
             self.assertEqual(len(result.errors), 0, f"Contract error in {name}: {result.errors}")
 
 

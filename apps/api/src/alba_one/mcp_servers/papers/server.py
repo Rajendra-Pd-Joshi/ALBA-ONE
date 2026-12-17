@@ -17,6 +17,7 @@ from alba_one.mcp_servers.handlers import get_server_runtime, invoke_mcp_tool
 mcp = FastMCP("alba-papers")
 runtime = get_server_runtime("papers")
 
+
 class SearchPapersInput(BaseModel):
     """Input schema for `search_papers`."""
 

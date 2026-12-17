@@ -12,12 +12,17 @@ Per Phase 9 User Answer 1:
 
 from __future__ import annotations
 
+import uuid
 from collections import deque
 from collections.abc import Callable
 from typing import Any
-import uuid
 
-from alba_one.observability.cost import PriceTableConfig, compute_call_cost, load_price_table, resolve_tokens
+from alba_one.observability.cost import (
+    PriceTableConfig,
+    compute_call_cost,
+    load_price_table,
+    resolve_tokens,
+)
 from alba_one.observability.spans import (
     PhaseStepType,
     SpanKindType,
@@ -99,8 +104,12 @@ class BoundedSpanTelemetryRecorder:
                 tokens_estimated=tok_est,
                 price_table=self.price_table,
             )
-            p_hash, p_bytes, p_redacted = scrub_span_text(prompt_text, capture_content=self.capture_content)
-            o_hash, o_bytes, o_redacted = scrub_span_text(output_text, capture_content=self.capture_content)
+            p_hash, p_bytes, p_redacted = scrub_span_text(
+                prompt_text, capture_content=self.capture_content
+            )
+            o_hash, o_bytes, o_redacted = scrub_span_text(
+                output_text, capture_content=self.capture_content
+            )
 
             span = SpanRecord(
                 span_id=f"sp_{uuid.uuid4().hex[:12]}",
@@ -151,7 +160,11 @@ class BoundedSpanTelemetryRecorder:
         if len(self.queue) >= self.max_queue_size:
             # Drop low-priority span (e.g. calc or cache_hit) to preserve error/LLM/tool spans
             low_idx = next(
-                (i for i, s in enumerate(self.queue) if s.kind in ("calc", "guardrail") or s.cache_hit),
+                (
+                    i
+                    for i, s in enumerate(self.queue)
+                    if s.kind in ("calc", "guardrail") or s.cache_hit
+                ),
                 None,
             )
             if low_idx is not None:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, TypeVar
+from typing import Any, cast
 
 from sqlalchemy import Boolean, DateTime, Select, String, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -26,10 +26,9 @@ class TenantScopedMixin:
     )
 
 
-ModelT = TypeVar("ModelT", bound=TenantScopedMixin)
-
-
-def select_for_tenant(model: type[ModelT], tenant_id: str) -> Select[tuple[ModelT]]:
+def select_for_tenant[ModelT: TenantScopedMixin](
+    model: type[ModelT], tenant_id: str
+) -> Select[tuple[ModelT]]:
     """Build a SELECT statement strictly scoped to a single `tenant_id` (Principle 8).
 
     Raises ValueError if `tenant_id` is empty so callers can never accidentally
@@ -38,7 +37,7 @@ def select_for_tenant(model: type[ModelT], tenant_id: str) -> Select[tuple[Model
     cleaned = tenant_id.strip()
     if not cleaned:
         raise ValueError("tenant_id is required for all tenant-scoped queries.")
-    return select(model).where(model.tenant_id == cleaned)
+    return cast("Select[tuple[ModelT]]", select(model).where(model.tenant_id == cleaned))
 
 
 def assert_same_tenant(record: Any, expected_tenant_id: str) -> None:

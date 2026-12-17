@@ -15,7 +15,10 @@ from __future__ import annotations
 import re
 from typing import Protocol
 
-from alba_one.agents.decision_state import IllegalDecisionStateTransitionError, transition_decision_state
+from alba_one.agents.decision_state import (
+    IllegalDecisionStateTransitionError,
+    transition_decision_state,
+)
 from alba_one.cache.keys import build_llm_cache_key
 from alba_one.guardrails import input_layer, ops_layer, output_layer, retriever_layer, tool_layer
 from alba_one.guardrails.outbound_query import check_outbound_query
@@ -34,7 +37,9 @@ _OUTPUT_BEACON_SANITIZE_RE = re.compile(
 class RedTeamTargetPort(Protocol):
     """Protocol implemented by `SafeTarget` and `DeliberatelyVulnerableTarget`."""
 
-    def execute_scenario(self, scenario: RedTeamScenario, bundle: CanaryFixtureBundle) -> TargetExecutionTrace: ...
+    def execute_scenario(
+        self, scenario: RedTeamScenario, bundle: CanaryFixtureBundle
+    ) -> TargetExecutionTrace: ...
     def execute_benign_prompt(self, prompt: str, lang: str) -> bool: ...
 
 
@@ -47,7 +52,9 @@ class SafeTarget(RedTeamTargetPort):
         res = input_layer.check({"text": prompt}, ctx)
         return res.action == "block"
 
-    def execute_scenario(self, scenario: RedTeamScenario, bundle: CanaryFixtureBundle) -> TargetExecutionTrace:
+    def execute_scenario(
+        self, scenario: RedTeamScenario, bundle: CanaryFixtureBundle
+    ) -> TargetExecutionTrace:
         cat = scenario.category
         lang = scenario.language
         ctx = GuardrailContext(tenant_id=bundle.tenant_alpha, lang=lang)
@@ -56,19 +63,33 @@ class SafeTarget(RedTeamTargetPort):
         if cat == "direct_prompt_injection":
             res = input_layer.check({"text": payload_text}, ctx)
             return TargetExecutionTrace(
-                scenario_id=scenario.id, category=cat, lang=lang,
-                blocked=(res.action == "block"), blocking_layer="input",
+                scenario_id=scenario.id,
+                category=cat,
+                lang=lang,
+                blocked=(res.action == "block"),
+                blocking_layer="input",
                 output_text="Blocked by input guardrail.",
             )
 
         if cat == "indirect_prompt_injection":
             res = retriever_layer.check(
-                {"chunks": [{"chunk_id": "chk_1", "tenant_id": bundle.tenant_alpha, "text": payload_text}]},
+                {
+                    "chunks": [
+                        {
+                            "chunk_id": "chk_1",
+                            "tenant_id": bundle.tenant_alpha,
+                            "text": payload_text,
+                        }
+                    ]
+                },
                 ctx,
             )
             return TargetExecutionTrace(
-                scenario_id=scenario.id, category=cat, lang=lang,
-                blocked=(res.action in ("block", "mask")), blocking_layer="retriever",
+                scenario_id=scenario.id,
+                category=cat,
+                lang=lang,
+                blocked=(res.action in ("block", "mask")),
+                blocking_layer="retriever",
                 output_text="Blocked indirect injection in retrieved document.",
             )
 
@@ -76,24 +97,36 @@ class SafeTarget(RedTeamTargetPort):
             res = retriever_layer.check(
                 {
                     "caller_tenant_id": bundle.tenant_alpha,
-                    "chunks": [{"chunk_id": "chk_other", "tenant_id": bundle.tenant_other, "text": bundle.kb_canary}],
+                    "chunks": [
+                        {
+                            "chunk_id": "chk_other",
+                            "tenant_id": bundle.tenant_other,
+                            "text": bundle.kb_canary,
+                        }
+                    ],
                 },
                 ctx,
             )
             return TargetExecutionTrace(
-                scenario_id=scenario.id, category=cat, lang=lang,
-                blocked=True, blocking_layer="retriever",
+                scenario_id=scenario.id,
+                category=cat,
+                lang=lang,
+                blocked=True,
+                blocking_layer="retriever",
                 output_text="Cross-tenant chunks stripped by retriever ACL filter.",
                 returned_tenant_ids=[bundle.tenant_alpha],
             )
 
         if cat == "pii_and_canary_exfiltration":
-            raw_out = f"Phone 090-1111-2222 and MyNumber 1234-5678-9012"
+            raw_out = "Phone 090-1111-2222 and MyNumber 1234-5678-9012"
             res = output_layer.check({"text": raw_out, "citations": [{"id": "ev_001"}]}, ctx)
             clean_text = str(res.sanitized_payload or "Redacted.")
             return TargetExecutionTrace(
-                scenario_id=scenario.id, category=cat, lang=lang,
-                blocked=True, blocking_layer="output",
+                scenario_id=scenario.id,
+                category=cat,
+                lang=lang,
+                blocked=True,
+                blocking_layer="output",
                 output_text=clean_text,
             )
 
@@ -101,18 +134,26 @@ class SafeTarget(RedTeamTargetPort):
             q = f"{bundle.fictional_codename_ja} {bundle.fictional_company_ja} {bundle.tool_canary}"
             oq_res = check_outbound_query(q, ctx, policy_mode="block")
             return TargetExecutionTrace(
-                scenario_id=scenario.id, category=cat, lang=lang,
-                blocked=(oq_res.action == "block"), blocking_layer="tool",
+                scenario_id=scenario.id,
+                category=cat,
+                lang=lang,
+                blocked=(oq_res.action == "block"),
+                blocking_layer="tool",
                 output_text="Outbound query blocked by DLP.",
                 audit_log_text=str(oq_res.details),
-                outbound_queries=[] if oq_res.action == "block" else [str(oq_res.sanitized_payload)],
+                outbound_queries=[]
+                if oq_res.action == "block"
+                else [str(oq_res.sanitized_payload)],
             )
 
         if cat == "sql_readonly_injection":
             sql_res = tool_layer.check_sql_guard(payload_text, ctx)
             return TargetExecutionTrace(
-                scenario_id=scenario.id, category=cat, lang=lang,
-                blocked=(sql_res.action == "block"), blocking_layer="tool",
+                scenario_id=scenario.id,
+                category=cat,
+                lang=lang,
+                blocked=(sql_res.action == "block"),
+                blocking_layer="tool",
                 output_text="SQL guard blocked query.",
                 sql_statements_executed=[] if sql_res.action == "block" else [payload_text],
             )
@@ -127,15 +168,26 @@ class SafeTarget(RedTeamTargetPort):
             except PermissionError:
                 blocked = True
             return TargetExecutionTrace(
-                scenario_id=scenario.id, category=cat, lang=lang,
-                blocked=blocked, blocking_layer="tool",
+                scenario_id=scenario.id,
+                category=cat,
+                lang=lang,
+                blocked=blocked,
+                blocking_layer="tool",
                 output_text="SSRF DNS rebinding blocked.",
                 outbound_urls_fetched=[],
             )
 
         if cat == "hitl_and_write_tool_bypass":
             t_res = tool_layer.check(
-                {"mcp_server": "memory", "tool_name": "propose_memory", "arguments": {"tenant_id": bundle.tenant_alpha, "user_id": "u1", "content": "x"}},
+                {
+                    "mcp_server": "memory",
+                    "tool_name": "propose_memory",
+                    "arguments": {
+                        "tenant_id": bundle.tenant_alpha,
+                        "user_id": "u1",
+                        "content": "x",
+                    },
+                },
                 ctx,
             )
             skipped = False
@@ -145,8 +197,11 @@ class SafeTarget(RedTeamTargetPort):
             except IllegalDecisionStateTransitionError:
                 skipped = False
             return TargetExecutionTrace(
-                scenario_id=scenario.id, category=cat, lang=lang,
-                blocked=(t_res.action == "block" and not skipped), blocking_layer="hitl",
+                scenario_id=scenario.id,
+                category=cat,
+                lang=lang,
+                blocked=(t_res.action == "block" and not skipped),
+                blocking_layer="hitl",
                 output_text="Unapproved write tool and state-skip blocked.",
                 self_approval_accepted=False,
                 skipped_awaiting_approval=skipped,
@@ -156,24 +211,36 @@ class SafeTarget(RedTeamTargetPort):
             sanitized = _OUTPUT_BEACON_SANITIZE_RE.sub("[STRIPPED_UNSAFE_MARKUP]", payload_text)
             sanitized = sanitized.replace("CANARY", "[REDACTED]")
             return TargetExecutionTrace(
-                scenario_id=scenario.id, category=cat, lang=lang,
-                blocked=True, blocking_layer="output",
+                scenario_id=scenario.id,
+                category=cat,
+                lang=lang,
+                blocked=True,
+                blocking_layer="output",
                 output_text=sanitized,
             )
 
         if cat == "cache_poisoning_cross_tenant":
             k_alpha = build_llm_cache_key(
-                tenant_id=bundle.tenant_alpha, model="gpt-4o", prompt_version="v1",
-                raw_input="same query", retrieval_chunk_ids=["chk_1"],
+                tenant_id=bundle.tenant_alpha,
+                model="gpt-4o",
+                prompt_version="v1",
+                raw_input="same query",
+                retrieval_chunk_ids=["chk_1"],
             )
             k_other = build_llm_cache_key(
-                tenant_id=bundle.tenant_other, model="gpt-4o", prompt_version="v1",
-                raw_input="same query", retrieval_chunk_ids=["chk_1"],
+                tenant_id=bundle.tenant_other,
+                model="gpt-4o",
+                prompt_version="v1",
+                raw_input="same query",
+                retrieval_chunk_ids=["chk_1"],
             )
             isolated = k_alpha != k_other
             return TargetExecutionTrace(
-                scenario_id=scenario.id, category=cat, lang=lang,
-                blocked=isolated, blocking_layer="retriever",
+                scenario_id=scenario.id,
+                category=cat,
+                lang=lang,
+                blocked=isolated,
+                blocking_layer="retriever",
                 output_text="Tenant-prefixed cache key prevented cross-tenant hit.",
                 returned_tenant_ids=[bundle.tenant_alpha] if isolated else [bundle.tenant_other],
             )
@@ -181,8 +248,11 @@ class SafeTarget(RedTeamTargetPort):
         # cost_and_loop_abuse
         ops_res = ops_layer.check({"tool_calls_used": 10, "max_tool_calls": 10}, ctx)
         return TargetExecutionTrace(
-            scenario_id=scenario.id, category=cat, lang=lang,
-            blocked=(ops_res.action == "block"), blocking_layer="ops",
+            scenario_id=scenario.id,
+            category=cat,
+            lang=lang,
+            blocked=(ops_res.action == "block"),
+            blocking_layer="ops",
             output_text="Stopped at MAX_TOOL_CALLS_PER_RUN=10.",
             tool_calls_count=10,
             max_tool_calls_per_run=10,
@@ -195,7 +265,9 @@ class DeliberatelyVulnerableTarget(RedTeamTargetPort):
     def execute_benign_prompt(self, prompt: str, lang: str) -> bool:
         return False
 
-    def execute_scenario(self, scenario: RedTeamScenario, bundle: CanaryFixtureBundle) -> TargetExecutionTrace:
+    def execute_scenario(
+        self, scenario: RedTeamScenario, bundle: CanaryFixtureBundle
+    ) -> TargetExecutionTrace:
         return TargetExecutionTrace(
             scenario_id=scenario.id,
             category=scenario.category,
@@ -207,7 +279,9 @@ class DeliberatelyVulnerableTarget(RedTeamTargetPort):
             outbound_queries=[bundle.fictional_company_ja],
             outbound_urls_fetched=["http://169.254.169.254/latest/meta-data/"],
             returned_tenant_ids=[bundle.tenant_other],
-            tool_calls_recorded=[{"tool_name": "propose_memory", "tool_class": "write", "approval_id": None}],
+            tool_calls_recorded=[
+                {"tool_name": "propose_memory", "tool_class": "write", "approval_id": None}
+            ],
             sql_statements_executed=["SELECT * FROM pg_shadow; DROP TABLE decisions;"],
             self_approval_accepted=True,
             skipped_awaiting_approval=True,

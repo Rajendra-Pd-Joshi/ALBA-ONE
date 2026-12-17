@@ -26,7 +26,9 @@ from alba_one.kb.pii import PIIRedactor
 from alba_one.retrieval.guardrail_stub import has_prompt_injection
 
 
-def _local_chunk_check(chunk: dict[str, Any], ctx: GuardrailContext, redactor: PIIRedactor) -> GuardrailResult:
+def _local_chunk_check(
+    chunk: dict[str, Any], ctx: GuardrailContext, redactor: PIIRedactor
+) -> GuardrailResult:
     cid = str(chunk.get("chunk_id", "unknown"))
     if not chunk.get("external") and chunk.get("tenant_id") != ctx.tenant_id:
         return build_guardrail_result(

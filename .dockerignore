@@ -14,9 +14,16 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
 .venv/
 venv/
 node_modules/
+.next/
+out/
+coverage/
 apps/web/.next/
 apps/web/out/
 apps/web/playwright-report/
@@ -24,3 +31,5 @@ apps/web/test-results/
 deploy/terraform/.terraform/
 deploy/terraform/*.tfstate*
 artifacts/
+*.log
+.DS_Store

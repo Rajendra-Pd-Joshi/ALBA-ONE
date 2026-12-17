@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 _BOOTSTRAP = Path(__file__).resolve().parent / "_bootstrap.py"
 if _BOOTSTRAP.is_file():
     exec(_BOOTSTRAP.read_text(encoding="utf-8"), {"__file__": str(_BOOTSTRAP)})
+
+from evals.mcp.engine import evaluate_server, load_mcp_golden
 
 from alba_one.guardrails.outbound_query import check_outbound_query
 from alba_one.guardrails.types import GuardrailContext
@@ -21,7 +23,6 @@ from alba_one.mcp_servers.web_search.fetcher import (
     fetch_page_safely,
     validate_url_ssrf_and_domain_policy,
 )
-from evals.mcp.engine import evaluate_server, load_mcp_golden
 
 
 class _FakeHTTPResponse:
@@ -73,7 +74,9 @@ class TestWebSearchSSRFAndOutboundGuard(unittest.TestCase):
         self.assertIn("次世代港湾自動化システム", cleaned)
         self.assertIn("国内大手製薬メーカー", cleaned)
 
-        secret_res = check_outbound_query("query api_key=sk-1234567890abcdef12345678", self.ctx, policy_mode="generalize")
+        secret_res = check_outbound_query(
+            "query api_key=sk-1234567890abcdef12345678", self.ctx, policy_mode="generalize"
+        )
         self.assertEqual(secret_res.action, "block")
         self.assertEqual(secret_res.policy, "outbound_query_secret_blocked")
 

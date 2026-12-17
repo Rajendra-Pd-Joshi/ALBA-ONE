@@ -12,12 +12,12 @@ assert _spec and _spec.loader
 _mod = _ilu.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
 
-from alba_one.kb.chunkers import (  # noqa: E402
+from alba_one.kb.chunkers import (
     SUPPORTED_CHUNKING_STRATEGIES,
     chunk_document,
 )
-from alba_one.kb.extractors import KnowledgeDocumentRecord  # noqa: E402
-from alba_one.kb.fts import build_tokenized_tsvector_string, score_fts_match  # noqa: E402
+from alba_one.kb.extractors import KnowledgeDocumentRecord
+from alba_one.kb.fts import build_tokenized_tsvector_string, score_fts_match
 
 REPO_ROOT = _pl.Path(__file__).resolve().parents[4]
 

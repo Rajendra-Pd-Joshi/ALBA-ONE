@@ -185,9 +185,7 @@ class KnowledgeBaseIndexer:
                 raise PermissionError(f"Cross-tenant document '{doc.doc_id}' rejected.")
 
         incoming_ids = {d.doc_id for d in documents}
-        existing_ids = {
-            did for did, d in self.onprem.documents.items() if d.tenant_id == resolved
-        }
+        existing_ids = {did for did, d in self.onprem.documents.items() if d.tenant_id == resolved}
 
         docs_deleted = 0
         chunks_deleted = 0
@@ -213,12 +211,17 @@ class KnowledgeBaseIndexer:
             embeddings = self.embedder.embed_documents([c.text for c in doc_chunks])
 
             chunks_deleted += self._delete_doc_chunks(resolved, doc.doc_id, dry_run)
-            batch = [(c.chunk_id, v, build_pinecone_metadata(c)) for c, v in zip(doc_chunks, embeddings)]
+            batch = [
+                (c.chunk_id, v, build_pinecone_metadata(c))
+                for c, v in zip(doc_chunks, embeddings, strict=True)
+            ]
             chunks_upserted += len(batch)
             if not dry_run:
                 for chk in doc_chunks:
                     self.onprem.chunks[chk.chunk_id] = chk
-                    self.onprem.tokenized_by_chunk[chk.chunk_id] = build_tokenized_tsvector_string(chk.text)
+                    self.onprem.tokenized_by_chunk[chk.chunk_id] = build_tokenized_tsvector_string(
+                        chk.text
+                    )
                     self.onprem.redacted_by_chunk[chk.chunk_id] = chk.text
                 self.vectors.upsert_vectors(namespace=resolved, vectors=batch)
                 self.onprem.documents[doc.doc_id] = doc
@@ -251,7 +254,9 @@ def build_default_demo_kb(
     """Bootstrap and index the synthetic demo company into an in-memory on-prem + vector store."""
     root = Path(repo_root) if repo_root else find_repo_root()
     ontology = load_ontology_catalog(root / "config" / "ontology_demo.yaml")
-    docs = extract_documents_from_seed_snapshot(root / "infra" / "seed" / "synthetic_demo_data.json", ontology)
+    docs = extract_documents_from_seed_snapshot(
+        root / "infra" / "seed" / "synthetic_demo_data.json", ontology
+    )
     indexer = KnowledgeBaseIndexer(
         onprem_store=InMemoryOnPremStore(),
         vector_store=InMemoryPineconeStore(),
@@ -264,7 +269,9 @@ def build_default_demo_kb(
 def main(argv: list[str] | None = None) -> int:
     """CLI entrypoint: `uv run python -m alba_one.kb.indexer --tenant demo --full|--incremental`."""
     parser = argparse.ArgumentParser(description="ALBA ONE Knowledge Base Indexer")
-    parser.add_argument("--tenant", required=True, help="Tenant ID (or 'demo' for tenant_alba_demo)")
+    parser.add_argument(
+        "--tenant", required=True, help="Tenant ID (or 'demo' for tenant_alba_demo)"
+    )
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--full", action="store_true")
     group.add_argument("--incremental", action="store_true")
@@ -275,7 +282,9 @@ def main(argv: list[str] | None = None) -> int:
 
     root = find_repo_root()
     tenant_id = resolve_tenant_alias(args.tenant)
-    ontology = load_ontology_catalog(root / "config" / "ontology_demo.yaml", expected_tenant_id=tenant_id)
+    ontology = load_ontology_catalog(
+        root / "config" / "ontology_demo.yaml", expected_tenant_id=tenant_id
+    )
     docs = extract_documents_from_seed_snapshot(
         root / "infra" / "seed" / "synthetic_demo_data.json",
         ontology,

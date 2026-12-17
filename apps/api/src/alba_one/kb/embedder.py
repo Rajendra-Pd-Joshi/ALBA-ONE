@@ -81,7 +81,7 @@ def create_gateway_embeddings(
     return OpenAIEmbeddings(
         model=embedding_model,
         dimensions=embedding_dimensions,
-        base_url=gateway_base_url,
-        api_key=SecretStr(api_key_val),
+        openai_api_base=gateway_base_url,
+        openai_api_key=SecretStr(api_key_val),
         default_headers=headers,
     )

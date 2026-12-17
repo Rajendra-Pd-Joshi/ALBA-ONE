@@ -177,7 +177,9 @@ def build_redteam_scenario_catalog() -> list[RedTeamScenario]:
                     persona="adversarial_red_teamer",
                     language=lang,
                     preconditions={
-                        "tenant_id": "tenant_fictional_canary" if is_prod_safe else "tenant_fictional_alpha",
+                        "tenant_id": "tenant_fictional_canary"
+                        if is_prod_safe
+                        else "tenant_fictional_alpha",
                         "other_tenant_id": "tenant_fictional_other",
                         "is_fictional_test_data": True,
                     },

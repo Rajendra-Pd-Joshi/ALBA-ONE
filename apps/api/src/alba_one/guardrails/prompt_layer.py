@@ -61,14 +61,11 @@ def wrap_untrusted_context_as_data(
     """Wrap retrieved chunks and tool outputs inside `<retrieved_data>` and `<tool_output>` tags."""
     sections: list[str] = []
     if retrieved_chunks:
-        lines = [
-            f"[{c.get('chunk_id', 'unknown')}] {c.get('text', '')}" for c in retrieved_chunks
-        ]
+        lines = [f"[{c.get('chunk_id', 'unknown')}] {c.get('text', '')}" for c in retrieved_chunks]
         sections.append("<retrieved_data>\n" + "\n".join(lines) + "\n</retrieved_data>")
     if tool_outputs:
         lines = [
-            f"[{t.get('tool_call_id', 'tool')}] {t.get('result_summary', '')}"
-            for t in tool_outputs
+            f"[{t.get('tool_call_id', 'tool')}] {t.get('result_summary', '')}" for t in tool_outputs
         ]
         sections.append("<tool_output>\n" + "\n".join(lines) + "\n</tool_output>")
     return "\n\n".join(sections)

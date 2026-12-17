@@ -87,15 +87,27 @@ def rewrite_queries(
     if lang == "ja":
         candidates = [
             ("paraphrase", "ja", f"{enriched_base} 業務定義・対象ID・数値条件"),
-            ("decomposition", "ja", f"{base} 関連する配送ルート・船舶バース・要員残業・モデル評価指標"),
+            (
+                "decomposition",
+                "ja",
+                f"{base} 関連する配送ルート・船舶バース・要員残業・モデル評価指標",
+            ),
             ("step_back", "ja", f"{base} SLA上限・36協定・本番昇格SLOなどの判断制約ルール"),
             ("cross_lingual", "en", _translate_cross_lingual(enriched_base, "ja")),
         ]
     else:
         candidates = [
             ("paraphrase", "en", f"{enriched_base} entity IDs, specifications, and target metrics"),
-            ("decomposition", "en", f"{base} delivery routes, vessel berths, staff overtime, and ML benchmarks"),
-            ("step_back", "en", f"{base} operational SLA constraints, Article 36 labor limits, and release SLO rules"),
+            (
+                "decomposition",
+                "en",
+                f"{base} delivery routes, vessel berths, staff overtime, and ML benchmarks",
+            ),
+            (
+                "step_back",
+                "en",
+                f"{base} operational SLA constraints, Article 36 labor limits, and release SLO rules",
+            ),
             ("cross_lingual", "ja", _translate_cross_lingual(enriched_base, "en")),
         ]
 

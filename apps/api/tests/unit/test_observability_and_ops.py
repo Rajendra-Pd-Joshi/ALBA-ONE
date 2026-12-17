@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 _BOOTSTRAP = Path(__file__).resolve().parent / "_bootstrap.py"
 if _BOOTSTRAP.is_file():
@@ -176,19 +176,41 @@ class TestObservabilityAndOps(unittest.TestCase):
     def test_aggregation_of_retries_cache_hits_and_recompute_costs(self) -> None:
         rec = BoundedSpanTelemetryRecorder()
         rec.record_span(
-            trace_id="tr_agg", tenant_id="tenant_alba_demo", decision_id="dec_agg", run_id="run_agg",
-            phase_step="retrieve", kind="mcp_tool", model_or_tool="knowledge_base.kb_search",
-            provider="internal", latency_ms=50.0, cache_hit=True,
+            trace_id="tr_agg",
+            tenant_id="tenant_alba_demo",
+            decision_id="dec_agg",
+            run_id="run_agg",
+            phase_step="retrieve",
+            kind="mcp_tool",
+            model_or_tool="knowledge_base.kb_search",
+            provider="internal",
+            latency_ms=50.0,
+            cache_hit=True,
         )
         rec.record_span(
-            trace_id="tr_agg", tenant_id="tenant_alba_demo", decision_id="dec_agg", run_id="run_agg",
-            phase_step="hypothesis", kind="llm", model_or_tool="gpt-4o-2024-08-06",
-            provider="openai", latency_ms=400.0, reported_tokens_in=2000, reported_tokens_out=500, retry_count=2,
+            trace_id="tr_agg",
+            tenant_id="tenant_alba_demo",
+            decision_id="dec_agg",
+            run_id="run_agg",
+            phase_step="hypothesis",
+            kind="llm",
+            model_or_tool="gpt-4o-2024-08-06",
+            provider="openai",
+            latency_ms=400.0,
+            reported_tokens_in=2000,
+            reported_tokens_out=500,
+            retry_count=2,
         )
         rec.record_span(
-            trace_id="tr_agg", tenant_id="tenant_alba_demo", decision_id="dec_agg", run_id="run_agg",
-            phase_step="tool_call", kind="mcp_tool", model_or_tool="unpriced.tool",
-            provider="internal", latency_ms=80.0,
+            trace_id="tr_agg",
+            tenant_id="tenant_alba_demo",
+            decision_id="dec_agg",
+            run_id="run_agg",
+            phase_step="tool_call",
+            kind="mcp_tool",
+            model_or_tool="unpriced.tool",
+            provider="internal",
+            latency_ms=80.0,
         )
         rec.flush()
 
@@ -204,7 +226,9 @@ class TestObservabilityAndOps(unittest.TestCase):
         self.assertEqual(recomp["spans_recomputed"], 3)
         self.assertEqual(recomp["unpriced_calls"], 1)
 
-        grouped = summarize_spans_grouped(rec.flushed_spans, tenant_id="tenant_alba_demo", group_by="stage")
+        grouped = summarize_spans_grouped(
+            rec.flushed_spans, tenant_id="tenant_alba_demo", group_by="stage"
+        )
         self.assertEqual(grouped["unpriced_calls"], 1)
 
 

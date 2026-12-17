@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 HypothesisOutcomeLabel = Literal["confirmed", "refuted", "inconclusive"]
@@ -48,12 +48,14 @@ class ProposedLessonDraft:
     source_acl_tags: list[str]
     primary_outcome_label: HypothesisOutcomeLabel
     reviewer_id: str
-    status: Literal["pending_steward_review", "active", "superseded", "rejected"] = "pending_steward_review"
+    status: Literal["pending_steward_review", "active", "superseded", "rejected"] = (
+        "pending_steward_review"
+    )
     evidence_grade: Literal["single_outcome", "corroborated"] = "single_outcome"
     corroborated_count: int = 1
     superseded_by: str | None = None
     approved_by_steward_id: str | None = None
-    valid_from: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    valid_from: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -68,7 +70,11 @@ def compare_actual_vs_predicted(
     """Pure-Python comparison of `actual_value` against a stored `CalcResult` (`low`/`base`/`high`)."""
     base_val = float(calc_result_dict.get("value") or 0.0)
     scenarios = calc_result_dict.get("scenarios") or []
-    scen_map = {str(s["scenario"]): float(s["value"]) for s in scenarios if isinstance(s, dict) and "value" in s}
+    scen_map = {
+        str(s["scenario"]): float(s["value"])
+        for s in scenarios
+        if isinstance(s, dict) and "value" in s
+    }
     low_v = min(scen_map.get("low", base_val), scen_map.get("high", base_val), base_val)
     high_v = max(scen_map.get("low", base_val), scen_map.get("high", base_val), base_val)
     delta = round(actual_value - base_val, 4)

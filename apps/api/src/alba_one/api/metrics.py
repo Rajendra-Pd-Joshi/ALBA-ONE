@@ -97,7 +97,9 @@ async def list_eval_reports_endpoint(
     if reports_dir.is_dir():
         for p in sorted(reports_dir.glob("*.json")):
             try:
-                reports.append({"filename": p.name, "report": json.loads(p.read_text(encoding="utf-8"))})
+                reports.append(
+                    {"filename": p.name, "report": json.loads(p.read_text(encoding="utf-8"))}
+                )
             except Exception:
                 continue
     return {

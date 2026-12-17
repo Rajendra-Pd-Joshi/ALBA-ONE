@@ -9,8 +9,8 @@ Verifies:
 
 from __future__ import annotations
 
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 _BOOTSTRAP = Path(__file__).resolve().parents[2] / "unit" / "_bootstrap.py"
 if _BOOTSTRAP.is_file():
@@ -20,13 +20,17 @@ from alba_one.mcp_servers.base import MCPAuthError, MCPToolExecutionError
 from alba_one.mcp_servers.handlers import get_server_runtime, invoke_mcp_tool
 
 
-class TestMCPContract_model_benchmarks(unittest.TestCase):
+class TestMCPContractModelBenchmarks(unittest.TestCase):
     """Contract tests for `model_benchmarks` (`external` class, profile `external`)."""
 
     def test_valid_call_and_audit_log(self) -> None:
         rt = get_server_runtime("model_benchmarks")
         before_count = len(rt.audit_log)
-        args = {'query': '東京港 医薬品定温コンテナ 強風時 着岸優先ルール', 'tenant_id': 'tenant_alba_demo', 'lang': 'ja'}
+        args = {
+            "query": "東京港 医薬品定温コンテナ 強風時 着岸優先ルール",
+            "tenant_id": "tenant_alba_demo",
+            "lang": "ja",
+        }
         res = invoke_mcp_tool(
             "model_benchmarks",
             "lookup_public_benchmarks",
@@ -54,7 +58,11 @@ class TestMCPContract_model_benchmarks(unittest.TestCase):
         self.assertIn("SCHEMA", ctx.exception.code)
 
     def test_invalid_bearer_token_rejected(self) -> None:
-        args = {'query': '東京港 医薬品定温コンテナ 強風時 着岸優先ルール', 'tenant_id': 'tenant_alba_demo', 'lang': 'ja'}
+        args = {
+            "query": "東京港 医薬品定温コンテナ 強風時 着岸優先ルール",
+            "tenant_id": "tenant_alba_demo",
+            "lang": "ja",
+        }
         with self.assertRaises(MCPAuthError):
             invoke_mcp_tool(
                 "model_benchmarks",
@@ -65,7 +73,11 @@ class TestMCPContract_model_benchmarks(unittest.TestCase):
             )
 
     def test_timeout_enforced(self) -> None:
-        args = {'query': '東京港 医薬品定温コンテナ 強風時 着岸優先ルール', 'tenant_id': 'tenant_alba_demo', 'lang': 'ja'}
+        args = {
+            "query": "東京港 医薬品定温コンテナ 強風時 着岸優先ルール",
+            "tenant_id": "tenant_alba_demo",
+            "lang": "ja",
+        }
         with self.assertRaises(TimeoutError):
             invoke_mcp_tool(
                 "model_benchmarks",

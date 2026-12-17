@@ -11,12 +11,12 @@ assert _spec and _spec.loader
 _mod = _ilu.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
 
-from alba_one.kb.indexer import (  # noqa: E402
+from alba_one.kb.indexer import (
     ALLOWED_PINECONE_METADATA_KEYS,
     assert_pinecone_metadata_safe,
     build_default_demo_kb,
 )
-from alba_one.mcp_servers.knowledge_base.service import KnowledgeBaseService  # noqa: E402
+from alba_one.mcp_servers.knowledge_base.service import KnowledgeBaseService
 
 REPO_ROOT = _pl.Path(__file__).resolve().parents[4]
 
@@ -25,7 +25,7 @@ class TestIndexerAndKBMCP(unittest.TestCase):
     """Verify no chunk text in Pinecone, idempotent re-indexing, deletion propagation, and MCP ACLs."""
 
     def test_no_chunk_text_exists_in_pinecone_and_reindex_is_idempotent(self) -> None:
-        indexer, ontology, report1 = build_default_demo_kb(repo_root=REPO_ROOT)
+        indexer, _ontology, report1 = build_default_demo_kb(repo_root=REPO_ROOT)
 
         self.assertEqual(report1.tenant_id, "tenant_alba_demo")
         self.assertGreater(report1.documents_indexed, 0)
@@ -35,7 +35,7 @@ class TestIndexerAndKBMCP(unittest.TestCase):
 
         # Verify every vector stored in Pinecone has ONLY the 7 allowed metadata keys and NO chunk text
         vec_store = indexer.vectors
-        ns_bucket = getattr(vec_store, "namespaces")["tenant_alba_demo"]
+        ns_bucket = vec_store.namespaces["tenant_alba_demo"]
         self.assertEqual(len(ns_bucket), report1.chunks_upserted)
         for vec_id, (vec_vals, meta) in ns_bucket.items():
             self.assertEqual(len(vec_vals), 1536)
@@ -106,15 +106,13 @@ class TestIndexerAndKBMCP(unittest.TestCase):
                 entity_type="staff",
             )
 
-        staff_Chunks = [
-            c for c in svc.indexer.onprem.chunks.values() if c.entity_type == "staff"
-        ]
-        self.assertGreaterEqual(len(staff_Chunks), 1)
+        staff_chunks = [c for c in svc.indexer.onprem.chunks.values() if c.entity_type == "staff"]
+        self.assertGreaterEqual(len(staff_chunks), 1)
         with self.assertRaises(PermissionError):
             svc.kb_get_chunk(
                 tenant_id="tenant_alba_demo",
                 caller_role="viewer",
-                chunk_id=staff_Chunks[0].chunk_id,
+                chunk_id=staff_chunks[0].chunk_id,
             )
 
         # 'analyst' role CAN access 'staff' entity and chunks

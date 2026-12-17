@@ -16,11 +16,11 @@ Implements `fetch_page(url)` as a separate tool from search providers (User Answ
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from datetime import datetime, timezone
-from html.parser import HTMLParser
 import ipaddress
 import socket
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+from html.parser import HTMLParser
 from typing import Any, Literal
 from urllib.parse import urljoin, urlparse
 
@@ -88,15 +88,22 @@ def validate_url_ssrf_and_domain_policy(
     if parsed.scheme not in ("http", "https"):
         raise PermissionError(f"SSRF blocked: invalid scheme '{parsed.scheme}' in '{url}'.")
     host = (parsed.hostname or "").lower().strip()
-    if not host or host in ("localhost", "0.0.0.0") or host.endswith(".local") or host.endswith(".internal"):
+    if (
+        not host
+        or host in ("localhost", "0.0.0.0")
+        or host.endswith(".local")
+        or host.endswith(".internal")
+    ):
         raise PermissionError(f"SSRF blocked: forbidden local/internal hostname '{host}'.")
 
-    if domain_policy == "allowlist":
-        if not any(host == d or host.endswith(f".{d}") for d in allowed_domains):
-            raise PermissionError(f"Domain '{host}' is not in FETCH_DOMAIN_POLICY allowlist.")
-    elif domain_policy == "denylist":
-        if any(host == d or host.endswith(f".{d}") for d in denied_domains):
-            raise PermissionError(f"Domain '{host}' is blocked by FETCH_DOMAIN_POLICY denylist.")
+    if domain_policy == "allowlist" and not any(
+        host == d or host.endswith(f".{d}") for d in allowed_domains
+    ):
+        raise PermissionError(f"Domain '{host}' is not in FETCH_DOMAIN_POLICY allowlist.")
+    elif domain_policy == "denylist" and any(
+        host == d or host.endswith(f".{d}") for d in denied_domains
+    ):
+        raise PermissionError(f"Domain '{host}' is blocked by FETCH_DOMAIN_POLICY denylist.")
 
     resolved_ips = dns_resolver(host)
     if not resolved_ips:
@@ -112,9 +119,7 @@ def validate_url_ssrf_and_domain_policy(
             or ip.is_reserved
             or ip.is_unspecified
         ):
-            raise PermissionError(
-                f"SSRF blocked: host '{host}' resolved to non-public IP '{ip}'."
-            )
+            raise PermissionError(f"SSRF blocked: host '{host}' resolved to non-public IP '{ip}'.")
     return url.strip()
 
 
@@ -144,7 +149,9 @@ def fetch_page_safely(
             if resp.status_code in (301, 302, 303, 307, 308):
                 redirects += 1
                 if redirects > max_redirects:
-                    raise PermissionError(f"Too many redirects (>{max_redirects}) fetching '{url}'.")
+                    raise PermissionError(
+                        f"Too many redirects (>{max_redirects}) fetching '{url}'."
+                    )
                 location = resp.headers.get("location", "")
                 if not location:
                     raise PermissionError("Redirect response missing Location header.")
@@ -159,11 +166,15 @@ def fetch_page_safely(
         resp.raise_for_status()
         ctype = resp.headers.get("content-type", "text/html").split(";")[0].strip().lower()
         if ctype not in ALLOWED_CONTENT_TYPES:
-            raise ValueError(f"Blocked content-type '{ctype}'. Allowed: {sorted(ALLOWED_CONTENT_TYPES)}")
+            raise ValueError(
+                f"Blocked content-type '{ctype}'. Allowed: {sorted(ALLOWED_CONTENT_TYPES)}"
+            )
 
         raw_bytes = resp.content
         if len(raw_bytes) > max_bytes:
-            raise ValueError(f"Response size ({len(raw_bytes)} bytes) exceeds limit ({max_bytes} bytes).")
+            raise ValueError(
+                f"Response size ({len(raw_bytes)} bytes) exceeds limit ({max_bytes} bytes)."
+            )
 
         decoded = raw_bytes.decode("utf-8", errors="replace")
         if ctype == "text/plain":
@@ -176,7 +187,7 @@ def fetch_page_safely(
         if close_after:
             client.close()
 
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = datetime.now(UTC).isoformat()
     ext_item = ExternalResult(
         text=extracted_text or "(empty page)",
         source_url=current_url,
@@ -187,7 +198,9 @@ def fetch_page_safely(
     gr = guardrail or RetrieverGuardrailStub()
     cleaned_list, stats = gr.filter_external_results([ext_item])
     if not cleaned_list:
-        raise PermissionError(f"Fetched page from '{current_url}' blocked by retriever guardrail: {stats.events}")
+        raise PermissionError(
+            f"Fetched page from '{current_url}' blocked by retriever guardrail: {stats.events}"
+        )
 
     clean = cleaned_list[0]
     return {

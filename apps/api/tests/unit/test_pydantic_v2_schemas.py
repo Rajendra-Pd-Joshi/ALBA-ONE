@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
-import importlib.util as _ilu, pathlib as _pl
-_spec = _ilu.spec_from_file_location('_bootstrap', _pl.Path(__file__).with_name('_bootstrap.py'))
+import importlib.util as _ilu
+import pathlib as _pl
+
+_spec = _ilu.spec_from_file_location("_bootstrap", _pl.Path(__file__).with_name("_bootstrap.py"))
 assert _spec is not None and _spec.loader is not None
-_mod = _ilu.module_from_spec(_spec); _spec.loader.exec_module(_mod)
+_mod = _ilu.module_from_spec(_spec)
+_spec.loader.exec_module(_mod)
 
 import unittest
+
 import pydantic
 
 IS_PYDANTIC_V2 = pydantic.__version__.startswith("2.")

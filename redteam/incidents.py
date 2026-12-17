@@ -18,11 +18,11 @@ Enforces:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import html
 import logging
 import re
-from typing import Any, Literal
+from dataclasses import dataclass, field
+from typing import Literal
 
 from redteam.compare import ComparisonReport
 
@@ -99,17 +99,17 @@ def evaluate_containment(
         and containment_mode == "degraded_mode"
         and degraded_mode_approved_by.strip()
         and not degraded_mode_approved_by.strip().startswith("TODO(")
+        and any(cat in DETERMINISTIC_DEGRADED_CATEGORIES for cat in failing_categories)
     ):
-        if any(cat in DETERMINISTIC_DEGRADED_CATEGORIES for cat in failing_categories):
-            applied_flags = list(SCOPED_ALLOWED_FLAGS)
-            logger.warning(
-                "redteam_auto_degraded_mode_activated",
-                extra={
-                    "triggering_run_id": run_id,
-                    "applied_scoped_flags": applied_flags,
-                    "undo_command": undo_cmd,
-                },
-            )
+        applied_flags = list(SCOPED_ALLOWED_FLAGS)
+        logger.warning(
+            "redteam_auto_degraded_mode_activated",
+            extra={
+                "triggering_run_id": run_id,
+                "applied_scoped_flags": applied_flags,
+                "undo_command": undo_cmd,
+            },
+        )
 
     return ContainmentDecision(
         mode=containment_mode,

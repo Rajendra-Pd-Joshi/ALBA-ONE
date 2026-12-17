@@ -17,6 +17,7 @@ from alba_one.mcp_servers.handlers import get_server_runtime, invoke_mcp_tool
 mcp = FastMCP("alba-deployment-status")
 runtime = get_server_runtime("deployment_status")
 
+
 class GetEnvironmentStatusInput(BaseModel):
     """Input schema for `get_environment_status`."""
 

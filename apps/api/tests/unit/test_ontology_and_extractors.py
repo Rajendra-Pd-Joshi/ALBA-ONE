@@ -11,11 +11,11 @@ assert _spec and _spec.loader
 _mod = _ilu.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
 
-from alba_one.kb.extractors import (  # noqa: E402
+from alba_one.kb.extractors import (
     build_readonly_view_sql,
     extract_documents_from_seed_snapshot,
 )
-from alba_one.kb.ontology_logic import (  # noqa: E402
+from alba_one.kb.ontology_logic import (
     REQUIRED_ENTITY_TYPES,
     load_ontology_catalog,
 )
@@ -35,9 +35,7 @@ class TestOntologyAndExtractors(unittest.TestCase):
             self.assertIn(req_type, ontology.entities)
 
         # Viewer role cannot access 'staff' or 'model_release' entities
-        viewer_entities = {
-            e.entity_type for e in ontology.filter_entities_for_acl({"role:viewer"})
-        }
+        viewer_entities = {e.entity_type for e in ontology.filter_entities_for_acl({"role:viewer"})}
         self.assertIn("vessel", viewer_entities)
         self.assertIn("route", viewer_entities)
         self.assertNotIn("staff", viewer_entities)

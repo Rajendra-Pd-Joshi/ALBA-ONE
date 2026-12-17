@@ -7,10 +7,10 @@ Refuses `"status": "draft"` items unless `--allow-draft` is passed.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
 import json
-from pathlib import Path
 import sys
+from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -81,7 +81,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--allow-draft", action="store_true")
     parser.add_argument("--smoke", type=int, default=None)
     args = parser.parse_args(argv)
-    print(json.dumps(evaluate_judge(allow_draft=args.allow_draft, smoke_limit=args.smoke), ensure_ascii=False, indent=2))
+    print(
+        json.dumps(
+            evaluate_judge(allow_draft=args.allow_draft, smoke_limit=args.smoke),
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
     return 0
 
 
