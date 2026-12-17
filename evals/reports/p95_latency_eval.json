@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-17",
+  "model": "openai/gpt-4o-mini",
+  "n_verdict": 20,
+  "n_ja_clarifying": 6,
+  "spend_usd": 0.0385,
+  "full_flow_s": {
+    "p50": 12.91,
+    "p95": 32.3,
+    "mean": 17.2,
+    "max": 53.42
+  },
+  "cold_chain_s": {
+    "n": 14,
+    "p50": 11.89,
+    "p95": 28.3
+  },
+  "delivery_s": {
+    "n": 6,
+    "p50": 17.27,
+    "p95": 47.4
+  },
+  "retrieve_ms": {
+    "p50": 124,
+    "p95": 379
+  },
+  "hypothesis_s": {
+    "p50": 9.16,
+    "p95": 29.03
+  },
+  "judge_s": {
+    "p50": 3.03,
+    "p95": 3.74
+  },
+  "cost_per_decision_usd": {
+    "mean": 0.00192,
+    "p50": 0.00135,
+    "p95": 0.00365
+  },
+  "non_llm_api_p95_ms": {
+    "list": 284,
+    "kb_search": 53,
+    "approve": 226,
+    "sse_replay_first_byte": 86
+  },
+  "verdicts": {
+    "recommend_approve": 11,
+    "needs_more_info": 6,
+    "recommend_reject": 3
+  },
+  "limits": "local SQLite, synthetic seed, sequential, in-process client, not production load"
+}
