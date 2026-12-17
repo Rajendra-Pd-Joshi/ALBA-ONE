@@ -459,6 +459,7 @@ def build_decision_graph(
             "staffing": "staffing shift qualification overtime Article 36 constraints",
             "vessel_allocation": "vessel berth ETA draft priority cargo constraints",
             "model_release": "model release benchmark regression latency readiness",
+            "cold_chain_route_selection": "cold-chain route SLA breach probability route cost berth priority",
         }.get(workflow, "decision criteria constraints evidence")
         rewritten = f"{state['question'].strip()} [{workflow}: {extra}]"
         return _with_event(state, "rewrite", "gathering", rewritten_query=rewritten, route=workflow)
@@ -572,7 +573,12 @@ def build_decision_graph(
                     tool_name="kb_search",
                     reason=f"DB retrieval failed: {type(exc).__name__}: {exc}",
                 )
-        r1 = build_round1_plan(question, tenant_id=tenant_id, lang=lang)
+        r1 = build_round1_plan(
+            question,
+            tenant_id=tenant_id,
+            lang=lang,
+            workflow=state.get("workflow", "delivery_planning"),
+        )
         if retrieval_search is not None:
             r1 = [
                 c
@@ -580,7 +586,13 @@ def build_decision_graph(
                 if not (c.mcp_server == "knowledge_base" and c.tool_name == "kb_search")
             ]
         await execute_gathering_round(1, r1, ledger, active_budgets, tool_executor=tool_executor)
-        r2 = build_round2_plan(question, ledger, tenant_id=tenant_id, lang=lang)
+        r2 = build_round2_plan(
+            question,
+            ledger,
+            tenant_id=tenant_id,
+            lang=lang,
+            workflow=state.get("workflow", "delivery_planning"),
+        )
         if not ledger.budget_exhausted:
             await execute_gathering_round(
                 2, r2, ledger, active_budgets, tool_executor=tool_executor

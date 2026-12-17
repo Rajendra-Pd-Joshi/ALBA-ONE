@@ -75,6 +75,7 @@ export function WorkspaceClient() {
               <select id="workflow" value={workflow} onChange={(e) => setWorkflow(e.target.value)} disabled={!canCreate}
                 className="min-h-9 max-w-[220px] rounded-full border border-line bg-hoverbg px-3 py-1.5 text-sm font-medium text-ink disabled:cursor-not-allowed disabled:opacity-60">
                 <option value="delivery_planning">{t("workflowDelivery")}</option>
+                <option value="cold_chain_route_selection">{t("workflowRouteSelection")}</option>
                 <option value="vessel_allocation">{t("workflowVessel")}</option>
                 <option value="staffing">{t("workflowStaffing")}</option>
                 <option value="model_release">{t("workflowModel")}</option>
@@ -93,7 +94,7 @@ export function WorkspaceClient() {
             </div>
           </section>
           <div className="flex flex-wrap gap-2">
-            {canCreate && ([[t("suggestionDelivery"), "delivery_planning"], [t("suggestionVessel"), "vessel_allocation"], [t("suggestionStaffing"), "staffing"]] as const).map(([label, wf]) => (
+            {canCreate && ([[t("suggestionDelivery"), "delivery_planning"], [t("suggestionRouteSelection"), "cold_chain_route_selection"], [t("suggestionVessel"), "vessel_allocation"], [t("suggestionStaffing"), "staffing"]] as const).map(([label, wf]) => (
               <button key={wf} type="button" onClick={() => { setQuestion(label); setWorkflow(wf); }}
                 className="rounded-full border border-line bg-card px-3.5 py-2 text-sm text-muted shadow-card hover:bg-hoverbg hover:text-ink">{label}</button>
             ))}

@@ -71,8 +71,9 @@ def _find_option_item(
     for it in ledger.items():
         if not it.source_id.startswith(prefix):
             continue
-        data = it.structured_data or {}
-        inputs = data.get("inputs") if isinstance(data.get("inputs"), dict) else {}
+        data: dict[str, Any] = it.structured_data or {}
+        raw_inputs = data.get("inputs")
+        inputs: dict[str, Any] = raw_inputs if isinstance(raw_inputs, dict) else {}
         tag = data.get("option_id") or inputs.get("option_id")
         if tag == option_id:
             return it
@@ -233,6 +234,12 @@ def build_default_hypothesis_drafts(
             cost = _calc_value(cost_by_option[oid])
             return (prob, cost) if prob is not None and cost is not None else None
 
+        # Only mention the unverified overtime parameter when that
+        # evidence was actually gathered (delivery_planning); route
+        # selection for an already-rostered crew never gathers it.
+        overtime_gathered = (
+            _find_item_by_source(ledger, "staffing.calculate_overtime_margin") is not None
+        )
         h1_numbers = _option_numbers("H1")
         drafts.append(
             LLMHypothesisDraft(
@@ -256,19 +263,37 @@ def build_default_hypothesis_drafts(
                 ),
                 stance="support",
                 rationale=(
-                    f"Per-option deterministic calculators for this option report SLA breach probability {h1_numbers[0]} and route cost {h1_numbers[1]} JPY; overtime margin is unverified (parameters_not_verified)."
+                    f"Per-option deterministic calculators for this option report SLA breach probability {h1_numbers[0]} and route cost {h1_numbers[1]} JPY"
+                    + (
+                        "; overtime margin is unverified (parameters_not_verified)."
+                        if overtime_gathered
+                        else "."
+                    )
                     if (lang == "en" and h1_numbers)
                     else (
-                        f"本選択肢向け決定論的計算機のSLA超過確率 {h1_numbers[0]} および配送費用 {h1_numbers[1]} JPY に基づく。36協定残業上限は未検証（parameters_not_verified）のためギャップとして明記。"
+                        f"本選択肢向け決定論的計算機のSLA超過確率 {h1_numbers[0]} および配送費用 {h1_numbers[1]} JPY に基づく。"
+                        + (
+                            "36協定残業上限は未検証（parameters_not_verified）のためギャップとして明記。"
+                            if overtime_gathered
+                            else ""
+                        )
                         if h1_numbers
                         else "根拠データに基づく。"
                     )
                 ),
                 assumptions=["Cold-chain 2-8C reefer plugs remain available at berth."],
-                risks=[
-                    "Article 36 overtime parameter in config/regulatory_params.yaml is not yet verified by HR/Legal."
-                ],
-                what_would_change_my_mind="If verified HR overtime margin falls below required shift hours or wind gust exceeds crane suspension limits.",
+                risks=(
+                    [
+                        "Article 36 overtime parameter in config/regulatory_params.yaml is not yet verified by HR/Legal."
+                    ]
+                    if overtime_gathered
+                    else ["Priority berth slot must be confirmed before dispatch."]
+                ),
+                what_would_change_my_mind=(
+                    "If verified HR overtime margin falls below required shift hours or wind gust exceeds crane suspension limits."
+                    if overtime_gathered
+                    else "If the priority berth slot is withdrawn or updated transit history pushes SLA breach probability above the limit."
+                ),
                 citations=_option_citations("H1"),
                 acknowledged_gaps=gap_summaries,
                 depends_on_external=False,

@@ -1,0 +1,54 @@
+# Cold-chain route selection (synthetic demo data).
+#
+# Scope: choosing between delivery routes/berth priority for a shipment
+# whose crew is ALREADY rostered, with no extra overtime and no shift
+# change planned. Staffing is therefore not a criterion of THIS decision.
+# If a plan needs extra overtime or a roster change, it must be judged
+# under `delivery_planning` instead, which keeps the Article 36 overtime
+# hard gate (unverified regulatory parameter -> needs_more_info).
+# Nothing here weakens that gate; this workflow simply does not decide
+# staffing.
+#
+# Both required criteria are deterministic calculators over the seeded
+# synthetic route history/cost inputs (labelled planning assumptions in
+# planner.DELIVERY_OPTION_PROFILES), so a clean recommend_approve is
+# reachable legitimately when the leading option passes the SLA limit.
+workflow: "cold_chain_route_selection"
+weights_reviewed_by: "TODO(owner): Logistics Director must review before composite scoring is enabled"
+criteria:
+  - id: "sla_breach_probability"
+    name_ja: "定温SLA超過確率"
+    name_en: "Cold-Chain SLA Breach Probability"
+    unit: "probability"
+    direction: "lower_better"
+    kind: "hard_constraint"
+    required: true
+    hard_limit: 0.35
+    source:
+      source_id: "delivery_planning.calculate_sla_breach_probability"
+      locator: "value"
+    weight: 0.60
+
+  - id: "route_cost_jpy"
+    name_ja: "配送ルート総費用（円）"
+    name_en: "Total Route Cost (JPY)"
+    unit: "JPY"
+    direction: "lower_better"
+    kind: "soft_criterion"
+    required: true
+    source:
+      source_id: "delivery_planning.calculate_route_cost_jpy"
+      locator: "value"
+    weight: 0.30
+
+  - id: "reversibility"
+    name_ja: "判断の可逆性（切替容易性）"
+    name_en: "Operational Reversibility"
+    unit: "qualitative"
+    direction: "n/a"
+    kind: "soft_criterion"
+    required: false
+    source:
+      source_id: "qualitative"
+      locator: "reversibility"
+    weight: 0.10

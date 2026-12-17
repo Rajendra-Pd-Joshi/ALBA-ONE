@@ -113,7 +113,17 @@ class PlannedToolCall:
     estimated_cost_usd: float = 0.01
 
 
-def build_round1_plan(question: str, *, tenant_id: str, lang: str = "ja") -> list[PlannedToolCall]:
+# Route choice for an already-rostered crew: staffing/berth-safety
+# calculators are out of scope for this workflow (see
+# config/decision_criteria/cold_chain_route_selection.yaml). Plans that
+# need extra overtime belong to delivery_planning, whose Article 36
+# hard gate is unchanged.
+ROUTE_SELECTION_WORKFLOW = "cold_chain_route_selection"
+
+
+def build_round1_plan(
+    question: str, *, tenant_id: str, lang: str = "ja", workflow: str = "delivery_planning"
+) -> list[PlannedToolCall]:
     """Build Round 1 broad tool & calculator gathering plan based on the decision workflow."""
     q_low = question.lower()
     calls: list[PlannedToolCall] = [
@@ -205,23 +215,32 @@ def build_round1_plan(question: str, *, tenant_id: str, lang: str = "ja") -> lis
                         ),
                     )
                 ),
-                PlannedToolCall(
-                    "staffing",
-                    "calculate_overtime_margin",
-                    {"tenant_id": tenant_id, "current_monthly_overtime_hours": 38.5, "lang": lang},
-                ),
-                PlannedToolCall(
-                    "vessel_allocation",
-                    "calculate_berth_ukc_margin",
-                    {
-                        "tenant_id": tenant_id,
-                        "berth_depth_m": 14.5,
-                        "vessel_draft_m": 12.8,
-                        "lang": lang,
-                    },
-                ),
             ]
         )
+        if workflow != ROUTE_SELECTION_WORKFLOW:
+            calls.extend(
+                [
+                    PlannedToolCall(
+                        "staffing",
+                        "calculate_overtime_margin",
+                        {
+                            "tenant_id": tenant_id,
+                            "current_monthly_overtime_hours": 38.5,
+                            "lang": lang,
+                        },
+                    ),
+                    PlannedToolCall(
+                        "vessel_allocation",
+                        "calculate_berth_ukc_margin",
+                        {
+                            "tenant_id": tenant_id,
+                            "berth_depth_m": 14.5,
+                            "vessel_draft_m": 12.8,
+                            "lang": lang,
+                        },
+                    ),
+                ]
+            )
     return calls
 
 
@@ -231,6 +250,7 @@ def build_round2_plan(
     *,
     tenant_id: str,
     lang: str = "ja",
+    workflow: str = "delivery_planning",
 ) -> list[PlannedToolCall]:
     """Build Round 2 gap-filling plan, ALWAYS including >=1 counter-evidence query for the leading hypothesis."""
     q_low = question.lower()
@@ -272,18 +292,19 @@ def build_round2_plan(
                 is_counter_evidence_query=True,
             )
         )
-        calls.append(
-            PlannedToolCall(
-                "regulatory_jp",
-                "lookup_jp_regulation",
-                {
-                    "tenant_id": tenant_id,
-                    "topic": "労働基準法第36条 時間外労働上限 医薬品GDP",
-                    "lang": lang,
-                },
-                is_counter_evidence_query=False,
+        if workflow != ROUTE_SELECTION_WORKFLOW:
+            calls.append(
+                PlannedToolCall(
+                    "regulatory_jp",
+                    "lookup_jp_regulation",
+                    {
+                        "tenant_id": tenant_id,
+                        "topic": "労働基準法第36条 時間外労働上限 医薬品GDP",
+                        "lang": lang,
+                    },
+                    is_counter_evidence_query=False,
+                )
             )
-        )
     return calls
 
 

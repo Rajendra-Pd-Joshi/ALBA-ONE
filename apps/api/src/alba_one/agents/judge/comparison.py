@@ -167,8 +167,9 @@ def _evaluate_hard_limit(val: Any, spec: CriterionSpec) -> bool | None:
 
 def _item_option_id(item: EvidenceLedgerItem) -> str | None:
     """Option a calculator run was computed for, if tagged."""
-    data = item.structured_data or {}
-    inputs = data.get("inputs") if isinstance(data.get("inputs"), dict) else {}
+    data: dict[str, Any] = item.structured_data or {}
+    raw_inputs = data.get("inputs")
+    inputs: dict[str, Any] = raw_inputs if isinstance(raw_inputs, dict) else {}
     option_id = data.get("option_id") or inputs.get("option_id")
     return str(option_id) if option_id else None
 
@@ -185,8 +186,13 @@ def _select_item_for_option(
     """
     tagged = [it for it in items if _item_option_id(it)]
     if tagged:
+        # The baseline calculator profile is tagged H_BASELINE; live LLMs
+        # sometimes label the same option BASELINE. They are one option.
+        aliases = {hypothesis_id}
+        if hypothesis_id in ("BASELINE", "H_BASELINE"):
+            aliases = {"BASELINE", "H_BASELINE"}
         for it in tagged:
-            if _item_option_id(it) == hypothesis_id:
+            if _item_option_id(it) in aliases:
                 return it
         return None
     return items[0] if items else None

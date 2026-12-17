@@ -507,7 +507,7 @@ class LiveDecisionLLMService:
                     "evidence line, at most 12 words; never paraphrase a quote. Put NO "
                     "numbers at all in statement or rationale (numbers live in the "
                     "deterministic comparison table). Include exactly one baseline "
-                    "(is_baseline=true). hypothesis_id values: H1, H2, BASELINE. "
+                    "(is_baseline=true). hypothesis_id values: H1, H2, H_BASELINE. "
                     "depends_on_external must be false unless you cite an [EXTERNAL] item."
                 ),
             },
