@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -40,6 +41,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     startup_env["EMBEDDING_MODE"] = settings.embedding_mode
     startup_env["RERANK_MODE"] = settings.rerank_mode
     startup_env["VECTOR_STORE_MODE"] = settings.vector_store_mode
+    startup_env["MEMORY_MODE"] = settings.memory_mode
+    startup_env["LANGSMITH_TRACING"] = str(settings.langsmith_tracing).lower()
+    startup_env.setdefault("MEM0_API_KEY", settings.mem0_api_key)
+    startup_env.setdefault("LANGSMITH_API_KEY", settings.langsmith_api_key)
+    startup_env.setdefault("OTEL_EXPORTER_OTLP_ENDPOINT", settings.otel_exporter_otlp_endpoint)
     startup_env["RERANK_FAILURE_POLICY"] = settings.rerank_failure_policy
     startup_env.setdefault("EMBEDDING_MODEL", settings.embedding_model)
     startup_env.setdefault("PINECONE_INDEX_NAME", settings.pinecone_index_name)
@@ -131,13 +137,20 @@ def create_app() -> FastAPI:
             request_id=request.headers.get("x-request-id"),
             tenant_id=request.headers.get("x-tenant-id"),
         )
+        started = time.perf_counter()
         response: Response = await call_next(request)
+        duration_ms = round((time.perf_counter() - started) * 1000, 2)
         response.headers["x-trace-id"] = ctx["trace_id"]
         response.headers["x-request-id"] = ctx["request_id"]
         logging.getLogger("alba_one").info(
             f"{request.method} {request.url.path} -> {response.status_code}",
             extra={
-                "structured_data": {"status_code": response.status_code, "path": request.url.path}
+                "structured_data": {
+                    "status_code": response.status_code,
+                    "path": request.url.path,
+                    "method": request.method,
+                    "duration_ms": duration_ms,
+                }
             },
         )
         return response

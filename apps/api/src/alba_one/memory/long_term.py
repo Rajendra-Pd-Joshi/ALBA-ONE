@@ -7,10 +7,16 @@ Implements User Answer 2:
      (`PIIRedactor.redact`) BEFORE any text is passed to an adapter (`Mem0`, `LangMem`, `InMemory`).
   3. Strict scoping by `tenant_id` + `user_id` (+ optional `team_id`).
   4. TTL expiry via injectable `clock: Callable[[], float]`.
-  5. Conflict resolution: newer approved/confirmed fact with the same `topic_key` supersedes older fact.
+  5. Conflict resolution: newer approved/confirmed fact with the same `topic_key` supersedes
+     the older active fact (marked `superseded_by`, never deleted, invisible in list/search).
   6. User-visible list and complete deletion (`delete_memory`).
-- Adapters (`InMemoryLongTermAdapter`, `Mem0OSSAdapter`, `LangMemAdapter`) implement
-  `LongTermMemoryPort` and perform storage/retrieval/deletion only.
+  7. Provenance: every item carries `source_decision_id` / `source_outcome_id` (when it came
+     from a decision/outcome) plus `provider` / `provider_memory_id` naming the backing store.
+- Adapters (`InMemoryLongTermAdapter`, `Mem0OSSAdapter`, `Mem0CloudAdapter`, `LangMemAdapter`,
+  and `DbMemoryAdapter` in `memory/db_adapter.py`) implement `LongTermMemoryPort` and perform
+  storage/retrieval/deletion only. Mem0 adapters keep a mirror (the provenance store, normally
+  `DbMemoryAdapter`) because list/search, TTL, supersede and tenant/user scoping are enforced
+  against the canonical `MemoryItem` records, not provider-side search.
 """
 
 from __future__ import annotations
@@ -18,8 +24,10 @@ from __future__ import annotations
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal, Protocol
+
+import httpx
 
 from alba_one.guardrails.prompt_layer import scan_for_secrets
 from alba_one.kb.fts import score_fts_match, tokenize_for_fts
@@ -59,6 +67,11 @@ class MemoryItem:
     approval_id: str | None = None
     user_confirmed: bool = False
     superseded_by: str | None = None
+    # Step 8 provenance: originating decision/outcome and backing provider.
+    source_decision_id: str | None = None
+    source_outcome_id: str | None = None
+    provider: str = "in_memory"
+    provider_memory_id: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -86,8 +99,66 @@ class InMemoryLongTermAdapter(LongTermMemoryPort):
         return self._by_tenant.get(tenant_id, {}).pop(memory_id, None) is not None
 
 
+def _provider_metadata(item: MemoryItem) -> dict[str, Any]:
+    """Provenance metadata sent to a Mem0 provider (``None`` values dropped)."""
+    raw: dict[str, Any] = {
+        "memory_id": item.memory_id,
+        "tenant_id": item.tenant_id,
+        "user_id": item.user_id,
+        "team_id": item.team_id,
+        "memory_type": item.memory_type,
+        "topic_key": item.topic_key,
+        "lang": item.lang,
+        "approval_id": item.approval_id,
+        "source_decision_id": item.source_decision_id,
+        "source_outcome_id": item.source_outcome_id,
+        "created_at_epoch": item.created_at_epoch,
+        "expires_at_epoch": item.expires_at_epoch,
+    }
+    return {k: v for k, v in raw.items() if v is not None}
+
+
+def _extract_provider_id(result: Any) -> str | None:
+    """Capture a provider memory id from dict / list / ``results`` response shapes."""
+    if isinstance(result, str) and result.strip():
+        return result.strip()
+    if isinstance(result, dict):
+        for key in ("id", "memory_id", "provider_memory_id"):
+            value = result.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+        for key in ("results", "memories", "data"):
+            nested = _extract_provider_id(result.get(key))
+            if nested:
+                return nested
+    if isinstance(result, (list, tuple)):
+        for entry in result:
+            nested = _extract_provider_id(entry)
+            if nested:
+                return nested
+    return None
+
+
+def _mirror_lookup(
+    mirror: LongTermMemoryPort, *, tenant_id: str, memory_id: str
+) -> MemoryItem | None:
+    for item in mirror.list_raw(tenant_id=tenant_id):
+        if item.memory_id == memory_id:
+            return item
+    return None
+
+
 class Mem0OSSAdapter(LongTermMemoryPort):
-    """Self-hosted open-source `mem0ai` adapter (`Memory.from_config`) backed by `pgvector` on Postgres."""
+    """Self-hosted open-source `mem0ai` adapter (`Memory.from_config`) backed by `pgvector`.
+
+    Honest scope: writes/deletes go to the Mem0 instance when one is present
+    (``live=True`` constructs it via ``Memory.from_config``; tests inject a mock
+    via ``mem0_instance``). ``list_raw``/search are mirror-backed — the mirror
+    (``DbMemoryAdapter`` in production wiring, in-memory by default) is the
+    provenance store holding canonical items, provider ids, TTL and supersede
+    state. With ``live=False`` and no instance this is mirror-only (labelled by
+    the mirror's provider), which is the pre-Step-8 contract behaviour.
+    """
 
     def __init__(
         self,
@@ -103,6 +174,8 @@ class Mem0OSSAdapter(LongTermMemoryPort):
         pg_user: str = "alba",
         pg_password: str = "alba_dev_password",
         mem0_instance: Any | None = None,
+        live: bool = False,
+        mirror: LongTermMemoryPort | None = None,
     ) -> None:
         self.config_dict = self.build_mem0_config(
             gateway_base_url=gateway_base_url,
@@ -116,8 +189,19 @@ class Mem0OSSAdapter(LongTermMemoryPort):
             pg_user=pg_user,
             pg_password=pg_password,
         )
+        self.live = live
+        self._mirror: LongTermMemoryPort = mirror or InMemoryLongTermAdapter()
         self._mem0 = mem0_instance
-        self._mirror = InMemoryLongTermAdapter()
+        if self._mem0 is None and live:
+            try:
+                from mem0 import Memory
+            except ImportError as exc:
+                raise RuntimeError(
+                    "MEMORY_MODE=mem0_oss (live) requires the 'mem0ai' package, "
+                    "which is not installed. Install the mcp-memory extra "
+                    "(mem0ai) or use MEMORY_MODE=local_db / mem0_cloud."
+                ) from exc
+            self._mem0 = Memory.from_config(self.config_dict)
 
     @staticmethod
     def build_mem0_config(
@@ -169,15 +253,18 @@ class Mem0OSSAdapter(LongTermMemoryPort):
         }
 
     def put_raw(self, item: MemoryItem) -> None:
-        if self._mem0 is not None:
-            self._mem0.add(
+        # Supersede bookkeeping updates the mirror only: re-adding a superseded
+        # item to the provider would resurrect the stale fact provider-side.
+        if self._mem0 is not None and item.superseded_by is None:
+            result = self._mem0.add(
                 messages=[{"role": "user", "content": item.content}],
                 user_id=f"{item.tenant_id}:{item.user_id}",
-                metadata={
-                    "memory_id": item.memory_id,
-                    "tenant_id": item.tenant_id,
-                    "topic_key": item.topic_key,
-                },
+                metadata=_provider_metadata(item),
+            )
+            item = replace(
+                item,
+                provider="mem0_oss",
+                provider_memory_id=_extract_provider_id(result) or item.provider_memory_id,
             )
         self._mirror.put_raw(item)
 
@@ -186,7 +273,79 @@ class Mem0OSSAdapter(LongTermMemoryPort):
 
     def delete_raw(self, *, tenant_id: str, memory_id: str) -> bool:
         if self._mem0 is not None:
-            self._mem0.delete(memory_id=memory_id)
+            existing = _mirror_lookup(self._mirror, tenant_id=tenant_id, memory_id=memory_id)
+            provider_id = (existing.provider_memory_id if existing else None) or memory_id
+            self._mem0.delete(memory_id=provider_id)
+        return self._mirror.delete_raw(tenant_id=tenant_id, memory_id=memory_id)
+
+
+class Mem0CloudAdapter(LongTermMemoryPort):
+    """Mem0 Cloud (``https://api.mem0.ai``) adapter over httpx.
+
+    Same honest scope as `Mem0OSSAdapter`: add/delete hit the provider API;
+    ``list_raw``/search are mirror-backed (provenance store). Content reaching
+    this adapter has already been secret-blocked and PII-scrubbed by
+    `MemoryService`. ``transport`` is injectable so tests use
+    ``httpx.MockTransport`` — no live calls in tests.
+    """
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        base_url: str = "https://api.mem0.ai",
+        org_id: str | None = None,
+        mirror: LongTermMemoryPort | None = None,
+        transport: httpx.BaseTransport | None = None,
+        timeout_seconds: float = 30.0,
+    ) -> None:
+        if not api_key or not api_key.strip():
+            raise ValueError("MEMORY_MODE=mem0_cloud requires a Mem0 API key (MEM0_API_KEY).")
+        self._api_key = api_key.strip()
+        self.base_url = base_url.rstrip("/") or "https://api.mem0.ai"
+        self.org_id = org_id.strip() if org_id and org_id.strip() else None
+        self._mirror: LongTermMemoryPort = mirror or InMemoryLongTermAdapter()
+        self._client = httpx.Client(
+            base_url=self.base_url, transport=transport, timeout=timeout_seconds
+        )
+
+    @property
+    def _headers(self) -> dict[str, str]:
+        return {"Authorization": f"Token {self._api_key}"}
+
+    def close(self) -> None:
+        self._client.close()
+
+    def put_raw(self, item: MemoryItem) -> None:
+        if item.superseded_by is None:
+            body: dict[str, Any] = {
+                "messages": [{"role": "user", "content": item.content}],
+                "user_id": f"{item.tenant_id}:{item.user_id}",
+                "metadata": _provider_metadata(item),
+            }
+            if self.org_id:
+                body["org_id"] = self.org_id
+            response = self._client.post("/v1/memories/", json=body, headers=self._headers)
+            response.raise_for_status()
+            try:
+                payload: Any = response.json()
+            except ValueError:
+                payload = None
+            item = replace(
+                item,
+                provider="mem0_cloud",
+                provider_memory_id=_extract_provider_id(payload) or item.provider_memory_id,
+            )
+        self._mirror.put_raw(item)
+
+    def list_raw(self, *, tenant_id: str) -> list[MemoryItem]:
+        return self._mirror.list_raw(tenant_id=tenant_id)
+
+    def delete_raw(self, *, tenant_id: str, memory_id: str) -> bool:
+        existing = _mirror_lookup(self._mirror, tenant_id=tenant_id, memory_id=memory_id)
+        provider_id = (existing.provider_memory_id if existing else None) or memory_id
+        response = self._client.delete(f"/v1/memories/{provider_id}/", headers=self._headers)
+        response.raise_for_status()
         return self._mirror.delete_raw(tenant_id=tenant_id, memory_id=memory_id)
 
 
@@ -236,6 +395,8 @@ class MemoryService:
         user_confirmed: bool = False,
         ttl_seconds: int | None = None,
         metadata: dict[str, Any] | None = None,
+        source_decision_id: str | None = None,
+        source_outcome_id: str | None = None,
     ) -> MemoryItem:
         """Validate write policy, scrub PII/secrets, resolve conflicts, and store memory."""
         if memory_type not in MEMORY_TYPES:
@@ -255,13 +416,18 @@ class MemoryService:
         now = self.clock()
         ttl = ttl_seconds if ttl_seconds is not None else self.default_ttl_seconds
 
-        for existing in self.adapter.list_raw(tenant_id=t_id):
-            if (
-                existing.user_id == u_id
-                and existing.memory_type == memory_type
-                and existing.topic_key == t_key
-            ):
-                self.adapter.delete_raw(tenant_id=t_id, memory_id=existing.memory_id)
+        # Prior *active* facts on the same tenant/user/type/topic are superseded
+        # (marked, never deleted) once the replacement is stored.
+        prior_active = [
+            existing
+            for existing in self.adapter.list_raw(tenant_id=t_id)
+            if existing.tenant_id == t_id
+            and existing.user_id == u_id
+            and existing.memory_type == memory_type
+            and existing.topic_key == t_key
+            and existing.superseded_by is None
+            and existing.expires_at_epoch > now
+        ]
 
         item = MemoryItem(
             memory_id=f"mem_{uuid.uuid4().hex[:12]}",
@@ -276,10 +442,17 @@ class MemoryService:
             expires_at_epoch=now + ttl,
             approval_id=approval_id,
             user_confirmed=user_confirmed,
+            source_decision_id=source_decision_id,
+            source_outcome_id=source_outcome_id,
             metadata=dict(metadata or {}),
         )
         self.adapter.put_raw(item)
-        return item
+        for existing in prior_active:
+            self.adapter.put_raw(replace(existing, superseded_by=item.memory_id))
+        # Return the stored record so provider/provider_memory_id captured by
+        # the adapter (Mem0 / local_db labelling) are visible to callers.
+        stored = _mirror_lookup(self.adapter, tenant_id=t_id, memory_id=item.memory_id)
+        return stored if stored is not None else item
 
     def _visible_active_items(
         self, *, tenant_id: str, user_id: str, team_id: str | None = None

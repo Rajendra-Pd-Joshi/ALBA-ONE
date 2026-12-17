@@ -126,6 +126,9 @@ def _valid_prod_env() -> dict[str, str]:
         "MCP_EXTERNAL_MODE": "live",
         "DEPLOYMENT_STATUS_MODE": "live",
         "MCP_BEARER_TOKEN": "mcp-live-prod-token-aabbccddeeff",
+        "MEMORY_MODE": "mem0_oss",
+        "LANGSMITH_TRACING": "true",
+        "LANGSMITH_API_KEY": "ls-live-prod-key-11223344",
     }
 
 

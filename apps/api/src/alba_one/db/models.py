@@ -351,7 +351,7 @@ class IdempotencyORM(Base, TenantScopedMixin):
 
 
 class MemoryItemORM(Base, TenantScopedMixin):
-    """Long-term memory item mirror (`memory_items`); Mem0 wiring is Step 8."""
+    """Long-term memory item (`memory_items`); Step 8 DB store + Mem0 provenance."""
 
     __tablename__ = "memory_items"
 
@@ -365,6 +365,13 @@ class MemoryItemORM(Base, TenantScopedMixin):
     user_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     superseded_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
     expires_at_epoch: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    # Step 8 provenance: which decision/outcome produced this memory and
+    # which provider (local_db | mem0_oss | mem0_cloud | in_memory) holds it.
+    source_decision_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    source_outcome_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    provider: Mapped[str] = mapped_column(String(32), default="local_db", nullable=False)
+    provider_memory_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at_epoch: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     record_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
 
 
@@ -449,4 +456,82 @@ class MCPDomainRecordORM(Base, TenantScopedMixin):
     source: Mapped[str] = mapped_column(String(128), default="", nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class SpanORM(Base):
+    """Unified observability span (`spans`, migration 0002 + Step 8 attributes).
+
+    No TenantScopedMixin: the 0002 table has its own column set (lang, no
+    is_synthetic/created_at); tenant isolation is by explicit tenant_id
+    filter in repositories. Raw prompt/output text is never stored unless
+    TRACE_CAPTURE_CONTENT (forbidden in prod) — hashes/bytes by default.
+    """
+
+    __tablename__ = "spans"
+
+    span_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    parent_span_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    trace_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    tenant_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    decision_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    run_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    attempt: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    phase_step: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    model_or_tool: Mapped[str] = mapped_column(String(128), nullable=False)
+    provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    prompt_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    guardrail_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    model_config_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    tool_def_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    app_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    lang: Mapped[str] = mapped_column(String(8), nullable=False)
+    tokens_in: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    tokens_out: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    tokens_estimated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    latency_ms: Mapped[float] = mapped_column(Float, nullable=False)
+    ttfb_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), index=True, nullable=False)
+    error_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    cache_hit: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    cost_amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cost_currency: Mapped[str] = mapped_column(String(8), default="USD", nullable=False)
+    price_table_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    cost_estimated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    prompt_hash: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    prompt_bytes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    output_hash: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    output_bytes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    captured_prompt_redacted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    captured_output_redacted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    attributes_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True, nullable=False
+    )
+
+
+class DecisionRunMetricsORM(Base):
+    """Aggregated per-decision-run metrics (`decision_run_metrics`, 0002)."""
+
+    __tablename__ = "decision_run_metrics"
+
+    run_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    decision_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    tenant_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    total_latency_ms: Mapped[float] = mapped_column(Float, nullable=False)
+    per_stage_latency_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    tokens_in: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    tokens_out: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    total_cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    total_cost_jpy: Mapped[float | None] = mapped_column(Float, nullable=True)
+    unpriced_calls: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    tool_call_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    guardrail_event_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    cache_hit_ratio: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    budget_exhausted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
     )

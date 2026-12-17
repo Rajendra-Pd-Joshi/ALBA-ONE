@@ -124,6 +124,11 @@ class Settings(BaseSettings):
     memory_provider: str = Field(default="mem0")
     mem0_api_key: str = Field(..., min_length=1)
     mem0_org_id: str = Field(default="alba-connect")
+    mem0_base_url: str = Field(default="https://api.mem0.ai")
+    # Step 8: local_db = DB memory_items (labelled local); mem0_oss =
+    # self-hosted Mem0 + pgvector; mem0_cloud = Mem0 cloud API;
+    # in_memory = test double, forbidden in staging/production.
+    memory_mode: str = Field(default="local_db")
     memory_default_ttl_seconds: int = Field(default=7776000, ge=1)
 
     ops_max_tokens_per_request: int = Field(default=32000, ge=100)
@@ -144,6 +149,11 @@ class Settings(BaseSettings):
     langsmith_tracing: bool = Field(default=True)
     langsmith_api_key: str = Field(..., min_length=1)
     langsmith_project: str = Field(default="alba-one-dev")
+    langsmith_endpoint: str = Field(default="https://api.smith.langchain.com")
+    # Step 8 observability export (empty endpoint = exporter disabled).
+    otel_exporter_otlp_endpoint: str = Field(default="")
+    otel_service_name: str = Field(default="alba-one")
+    trace_sample_rate: float = Field(default=1.0, ge=0.0, le=1.0)
 
     # 9. OIDC / JWKS Authentication & S2S Dual-Secret Rotation (Phase 10)
     auth_stub_enabled: bool = Field(default=False)
@@ -258,6 +268,16 @@ class Settings(BaseSettings):
         cleaned = v.strip().lower()
         if cleaned not in ("mem0", "langmem", "in_memory"):
             raise ValueError("MEMORY_PROVIDER must be 'mem0', 'langmem', or 'in_memory'.")
+        return cleaned
+
+    @field_validator("memory_mode")
+    @classmethod
+    def validate_memory_mode(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if cleaned not in ("local_db", "mem0_oss", "mem0_cloud", "in_memory"):
+            raise ValueError(
+                "MEMORY_MODE must be 'local_db', 'mem0_oss', 'mem0_cloud' or 'in_memory'."
+            )
         return cleaned
 
     @property

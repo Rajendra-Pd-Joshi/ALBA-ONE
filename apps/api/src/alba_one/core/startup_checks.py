@@ -364,6 +364,36 @@ def evaluate_startup_environment(
                 f"{key_var} unset or placeholder; RERANK_MODE=live requires real credentials."
             )
 
+    # 13. Step 8: memory + observability modes (fail closed)
+    memory_mode = (env.get("MEMORY_MODE") or "local_db").strip().lower()
+    if memory_mode not in ("local_db", "mem0_oss", "mem0_cloud", "in_memory"):
+        violations.append(
+            f"MEMORY_MODE='{memory_mode}' is invalid; must be local_db|mem0_oss|mem0_cloud|in_memory."
+        )
+    if effective_env in PROD_LIKE_ENVS and memory_mode == "in_memory":
+        violations.append(
+            "MEMORY_MODE=in_memory is a labelled test double and is forbidden in "
+            "staging/production; use local_db, mem0_oss or mem0_cloud."
+        )
+    if memory_mode == "mem0_cloud" and (env.get("MEM0_API_KEY") or "").strip() in (
+        KNOWN_PLACEHOLDER_SECRETS | {"replace-with-mem0-api-key"}
+    ):
+        violations.append("MEM0_API_KEY unset or placeholder; MEMORY_MODE=mem0_cloud requires it.")
+    if (
+        _is_truthy(env.get("LANGSMITH_TRACING", "true"))
+        and effective_env in PROD_LIKE_ENVS
+        and (env.get("LANGSMITH_API_KEY") or "").strip() in KNOWN_PLACEHOLDER_SECRETS
+    ):
+        violations.append(
+            "LANGSMITH_API_KEY unset or placeholder while LANGSMITH_TRACING=true "
+            "in staging/production; set a real key or LANGSMITH_TRACING=false."
+        )
+    otel_endpoint = (env.get("OTEL_EXPORTER_OTLP_ENDPOINT") or "").strip()
+    if otel_endpoint and not (
+        otel_endpoint.lower().startswith("https://") or "localhost" in otel_endpoint
+    ):
+        violations.append("OTEL_EXPORTER_OTLP_ENDPOINT must use https:// (or localhost).")
+
     # Non-fatal warnings surfaced on /health/deep for admins
     if unreviewed_goldens_count > 0:
         warnings.append(

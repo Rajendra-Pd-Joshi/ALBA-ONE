@@ -79,3 +79,19 @@ spec:
             severity: warning
           annotations:
             summary: "Tenant daily LLM/tool cost exceeded 85% of configured daily cap"
+
+        - alert: AlbaOneErrorRateHigh
+          expr: sum(rate(alba_one_spans_total{status=~"error|timeout"}[10m])) / clamp_min(sum(rate(alba_one_spans_total[10m])), 1) > 0.05
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Span error/timeout rate exceeded 5% over 10m (Step 8 ops summary)"
+
+        - alert: AlbaOneBudgetAnomaly
+          expr: alba_one_tenant_daily_cost_usd / alba_one_tenant_daily_cost_limit_usd > 0.95
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Tenant daily cost exceeded 95% of cap; Layer 7 ops budget will block"

@@ -22,7 +22,6 @@ from alba_one.db.models import (
     ApprovalORM,
     DecisionORM,
     KBChunkORM,
-    MemoryItemORM,
     OntologyEntityORM,
     OutcomeORM,
     UserORM,
@@ -639,104 +638,106 @@ def handle_compare_regressions(args: dict[str, Any]) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# memory -> DB memory_items (Step 8 replaces store with Mem0 wiring)
+# memory -> MemoryService (Step 8: policy/PII/TTL/supersede + Mem0 wiring)
 # ---------------------------------------------------------------------------
 
 
-def _memory_dict(row: MemoryItemORM) -> dict[str, Any]:
+def _memory_service() -> Any:
+    """Build the configured MemoryService over the MCP sync DB sessions.
+
+    ``sync_session`` is a ``@contextmanager`` generator; `DbMemoryAdapter`
+    accepts it (and plain sessionmakers) as its session factory.
+    """
+    from alba_one.core.config import get_settings
+    from alba_one.memory.factory import build_memory_service
+
+    return build_memory_service(get_settings(), session_factory=sync_session)
+
+
+def _memory_dict(item: Any) -> dict[str, Any]:
     return {
-        "memory_id": row.id,
-        "tenant_id": row.tenant_id,
-        "user_id": row.user_id,
-        "team_id": row.team_id,
-        "memory_type": row.memory_type,
-        "topic_key": row.topic_key,
-        "content": row.content,
-        "approval_id": row.approval_id,
-        "user_confirmed": row.user_confirmed,
-        "is_synthetic": bool(row.is_synthetic),
+        "memory_id": item.memory_id,
+        "tenant_id": item.tenant_id,
+        "user_id": item.user_id,
+        "team_id": item.team_id,
+        "memory_type": item.memory_type,
+        "topic_key": item.topic_key,
+        "topic": item.topic_key,
+        "content": item.content,
+        "lang": item.lang,
+        "approval_id": item.approval_id,
+        "user_confirmed": item.user_confirmed,
+        "superseded_by": item.superseded_by,
+        "source_decision_id": item.source_decision_id,
+        "source_outcome_id": item.source_outcome_id,
+        "provider": item.provider,
+        "provider_memory_id": item.provider_memory_id,
+        "created_at_epoch": item.created_at_epoch,
+        "expires_at_epoch": item.expires_at_epoch,
+        "metadata": dict(item.metadata or {}),
+        "is_synthetic": bool((item.metadata or {}).get("is_synthetic", False)),
     }
 
 
 def handle_memory_search(args: dict[str, Any]) -> dict[str, Any]:
-    tenant_id, user_id = str(args["tenant_id"]), str(args["user_id"])
-    query = str(args["query"]).lower()
-    with sync_session() as session:
-        rows = session.scalars(
-            select(MemoryItemORM).where(
-                MemoryItemORM.tenant_id == tenant_id,
-                MemoryItemORM.user_id == user_id,
-                MemoryItemORM.superseded_by.is_(None),
-            )
-        ).all()
-        scored = sorted(rows, key=lambda r: query in r.content.lower(), reverse=True)
-        return {"items": [_memory_dict(r) for r in scored[: int(args.get("top_k", 5))]]}
+    items = _memory_service().search_memories(
+        tenant_id=str(args["tenant_id"]),
+        user_id=str(args["user_id"]),
+        query=str(args["query"]),
+        team_id=args.get("team_id"),
+        top_k=int(args.get("top_k", 5)),
+    )
+    return {"items": [_memory_dict(item) for item in items]}
 
 
 def handle_memory_list(args: dict[str, Any]) -> dict[str, Any]:
-    with sync_session() as session:
-        rows = session.scalars(
-            select(MemoryItemORM).where(
-                MemoryItemORM.tenant_id == str(args["tenant_id"]),
-                MemoryItemORM.user_id == str(args["user_id"]),
-                MemoryItemORM.superseded_by.is_(None),
-            )
-        ).all()
-        return {"items": [_memory_dict(r) for r in rows]}
+    items = _memory_service().list_my_memories(
+        tenant_id=str(args["tenant_id"]),
+        user_id=str(args["user_id"]),
+        team_id=args.get("team_id"),
+    )
+    return {"items": [_memory_dict(item) for item in items]}
 
 
 def handle_memory_delete(args: dict[str, Any]) -> dict[str, Any]:
-    with sync_session() as session:
-        row = session.scalar(
-            select(MemoryItemORM).where(
-                MemoryItemORM.tenant_id == str(args["tenant_id"]),
-                MemoryItemORM.user_id == str(args["user_id"]),
-                MemoryItemORM.id == str(args["memory_id"]),
-            )
+    memory_id = str(args["memory_id"])
+    try:
+        deleted = _memory_service().delete_memory(
+            tenant_id=str(args["tenant_id"]),
+            user_id=str(args["user_id"]),
+            memory_id=memory_id,
         )
-        if row is None:
-            return {"deleted": False, "memory_id": str(args["memory_id"])}
-        session.delete(row)
-        session.commit()
-        return {"deleted": True, "memory_id": str(args["memory_id"])}
+    except PermissionError:
+        # Another user's / tenant's memory: keep the {deleted, memory_id}
+        # tool contract and delete nothing.
+        deleted = False
+    return {"deleted": bool(deleted), "memory_id": memory_id}
 
 
 def handle_memory_propose(args: dict[str, Any]) -> dict[str, Any]:
     memory_type = str(args.get("memory_type", "approved_decision_fact"))
     if memory_type not in MEMORY_TYPES:
         raise ValueError(f"Unknown memory_type: {memory_type!r}")
-    if not (args.get("approval_id") or args.get("user_confirmed")):
-        raise PermissionError("Memory proposal requires approval_id or user_confirmed.")
     tenant_id, user_id = str(args["tenant_id"]), str(args["user_id"])
     domain_data.ensure_seeded(tenant_id)
-    with sync_session() as session:
-        if session.get(UserORM, user_id) is None:
-            session.add(
-                UserORM(
-                    id=user_id,
-                    tenant_id=tenant_id,
-                    email=f"{user_id}@example.invalid",
-                    display_name_ja=user_id,
-                    display_name_en=user_id,
-                )
-            )
-            session.flush()
-        row = MemoryItemORM(
-            id=f"mem_{uuid.uuid4().hex[:12]}",
-            tenant_id=tenant_id,
-            user_id=user_id,
-            team_id=args.get("team_id"),
-            memory_type=memory_type,
-            topic_key=str(args.get("topic_key", "general")),
-            content=str(args["content"]),
-            approval_id=args.get("approval_id"),
-            user_confirmed=bool(args.get("user_confirmed", False)),
-            lang=str(args.get("lang", "ja")),
-            record_json={},
-        )
-        session.add(row)
-        session.commit()
-        return _memory_dict(row)
+    # Through MemoryService: write gate, secret block, PII scrubbing, TTL and
+    # supersede are enforced before anything reaches the adapter/provider.
+    item = _memory_service().propose_memory(
+        tenant_id=tenant_id,
+        user_id=user_id,
+        memory_type=memory_type,
+        topic_key=str(args.get("topic_key", "general")),
+        content=str(args["content"]),
+        lang=str(args.get("lang", "ja")),
+        team_id=args.get("team_id"),
+        approval_id=args.get("approval_id"),
+        user_confirmed=bool(args.get("user_confirmed", False)),
+        ttl_seconds=args.get("ttl_seconds"),
+        metadata=args.get("metadata") if isinstance(args.get("metadata"), dict) else None,
+        source_decision_id=args.get("source_decision_id"),
+        source_outcome_id=args.get("source_outcome_id"),
+    )
+    return _memory_dict(item)
 
 
 DOMAIN_TOOL_HANDLERS: dict[tuple[str, str], Callable[[dict[str, Any]], dict[str, Any]]] = {

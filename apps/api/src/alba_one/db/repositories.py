@@ -23,6 +23,7 @@ from alba_one.db.models import (
     ApprovalORM,
     DecisionCheckpointORM,
     DecisionORM,
+    DecisionRunMetricsORM,
     GuardrailEventORM,
     HypothesisORM,
     IdempotencyORM,
@@ -33,6 +34,7 @@ from alba_one.db.models import (
     MemoryItemORM,
     OutboxORM,
     OutcomeORM,
+    SpanORM,
     TenantORM,
     UserORM,
 )
@@ -473,6 +475,11 @@ async def save_memory_item(session: AsyncSession, *, item: dict[str, Any], lang:
         "user_confirmed": bool(item.get("user_confirmed")),
         "superseded_by": item.get("superseded_by"),
         "expires_at_epoch": float(item.get("expires_at_epoch", 0.0)),
+        "source_decision_id": item.get("source_decision_id"),
+        "source_outcome_id": item.get("source_outcome_id"),
+        "provider": str(item.get("provider", "local_db")),
+        "provider_memory_id": item.get("provider_memory_id"),
+        "created_at_epoch": float(item.get("created_at_epoch", 0.0)),
         "record_json": copy.deepcopy(item),
         "lang": str(item.get("lang", lang)),
     }
@@ -690,3 +697,193 @@ async def tenant_daily_llm_cost_usd(session: AsyncSession, *, tenant_id: str) ->
         LLMCallORM.tenant_id == tenant_id, LLMCallORM.created_at >= start
     )
     return float((await session.execute(stmt)).scalar_one() or 0.0)
+
+
+# ---------------------------------------------------------------------------
+# Step 8: observability spans + run metrics + memory listing
+# ---------------------------------------------------------------------------
+
+
+def _parse_started_at(value: Any) -> datetime:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=UTC)
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+    except (ValueError, TypeError):
+        return datetime.now(UTC)
+
+
+async def save_spans(session: AsyncSession, *, tenant_id: str, spans: list[dict[str, Any]]) -> int:
+    """Persist span dicts idempotently by span_id (tenant-checked)."""
+    inserted = 0
+    for span in spans:
+        span_id = str(span.get("span_id") or "")
+        if not span_id or str(span.get("tenant_id") or tenant_id) != tenant_id:
+            continue
+        if await session.get(SpanORM, span_id) is not None:
+            continue
+        session.add(
+            SpanORM(
+                span_id=span_id,
+                parent_span_id=span.get("parent_span_id"),
+                trace_id=str(span.get("trace_id") or span_id)[:64],
+                tenant_id=tenant_id,
+                decision_id=span.get("decision_id"),
+                run_id=str(span.get("run_id") or span.get("decision_id") or span_id)[:64],
+                attempt=int(span.get("attempt", 1)),
+                phase_step=str(span.get("phase_step", "api_request"))[:32],
+                kind=str(span.get("kind", "graph_node"))[:24],
+                model_or_tool=str(span.get("model_or_tool", ""))[:128],
+                provider=str(span.get("provider", ""))[:64],
+                prompt_version=span.get("prompt_version"),
+                guardrail_version=span.get("guardrail_version"),
+                model_config_version=span.get("model_config_version"),
+                tool_def_hash=span.get("tool_def_hash"),
+                app_version=str(span.get("app_version", "1.0.0"))[:32],
+                lang=str(span.get("lang", "ja"))[:8],
+                tokens_in=int(span.get("tokens_in", 0)),
+                tokens_out=int(span.get("tokens_out", 0)),
+                tokens_estimated=bool(span.get("tokens_estimated", False)),
+                latency_ms=float(span.get("latency_ms", 0.0)),
+                ttfb_ms=span.get("ttfb_ms"),
+                status=str(span.get("status", "ok"))[:24],
+                error_type=span.get("error_type"),
+                retry_count=int(span.get("retry_count", 0)),
+                cache_hit=bool(span.get("cache_hit", False)),
+                cost_amount=span.get("cost_amount"),
+                cost_currency=str(span.get("cost_currency", "USD"))[:8],
+                price_table_version=str(span.get("price_table_version", ""))[:32],
+                cost_estimated=bool(span.get("cost_estimated", False)),
+                prompt_hash=str(span.get("prompt_hash", ""))[:64],
+                prompt_bytes=int(span.get("prompt_bytes", 0)),
+                output_hash=str(span.get("output_hash", ""))[:64],
+                output_bytes=int(span.get("output_bytes", 0)),
+                captured_prompt_redacted=span.get("captured_prompt_redacted"),
+                captured_output_redacted=span.get("captured_output_redacted"),
+                attributes_json=dict(span.get("attributes", {}) or {}),
+                started_at=_parse_started_at(span.get("started_at")),
+            )
+        )
+        inserted += 1
+    await session.flush()
+    return inserted
+
+
+def span_row_to_dict(row: SpanORM) -> dict[str, Any]:
+    return {
+        "span_id": row.span_id,
+        "parent_span_id": row.parent_span_id,
+        "trace_id": row.trace_id,
+        "tenant_id": row.tenant_id,
+        "decision_id": row.decision_id,
+        "run_id": row.run_id,
+        "attempt": row.attempt,
+        "phase_step": row.phase_step,
+        "kind": row.kind,
+        "model_or_tool": row.model_or_tool,
+        "provider": row.provider,
+        "prompt_version": row.prompt_version,
+        "guardrail_version": row.guardrail_version,
+        "model_config_version": row.model_config_version,
+        "tool_def_hash": row.tool_def_hash,
+        "app_version": row.app_version,
+        "lang": row.lang,
+        "tokens_in": row.tokens_in,
+        "tokens_out": row.tokens_out,
+        "tokens_estimated": row.tokens_estimated,
+        "latency_ms": row.latency_ms,
+        "ttfb_ms": row.ttfb_ms,
+        "status": row.status,
+        "error_type": row.error_type,
+        "retry_count": row.retry_count,
+        "cache_hit": row.cache_hit,
+        "cost_amount": row.cost_amount,
+        "cost_currency": row.cost_currency,
+        "price_table_version": row.price_table_version,
+        "cost_estimated": row.cost_estimated,
+        "prompt_hash": row.prompt_hash,
+        "prompt_bytes": row.prompt_bytes,
+        "output_hash": row.output_hash,
+        "output_bytes": row.output_bytes,
+        "captured_prompt_redacted": row.captured_prompt_redacted,
+        "captured_output_redacted": row.captured_output_redacted,
+        "attributes": dict(row.attributes_json or {}),
+        "started_at": row.started_at.isoformat() if row.started_at else None,
+    }
+
+
+async def list_spans(
+    session: AsyncSession,
+    *,
+    tenant_id: str | None,
+    decision_id: str | None = None,
+    from_ts: str | None = None,
+    to_ts: str | None = None,
+    limit: int = 5000,
+) -> list[dict[str, Any]]:
+    """Tenant-scoped span list (tenant_id=None only for admin cross-tenant)."""
+    stmt = select(SpanORM)
+    if tenant_id is not None:
+        stmt = stmt.where(SpanORM.tenant_id == tenant_id)
+    if decision_id:
+        stmt = stmt.where(SpanORM.decision_id == decision_id)
+    if from_ts:
+        stmt = stmt.where(SpanORM.started_at >= _parse_started_at(from_ts))
+    if to_ts:
+        stmt = stmt.where(SpanORM.started_at <= _parse_started_at(to_ts))
+    stmt = stmt.order_by(SpanORM.started_at).limit(max(1, min(limit, 20000)))
+    rows = cast(list[SpanORM], (await session.execute(stmt)).scalars().all())
+    return [span_row_to_dict(r) for r in rows]
+
+
+async def upsert_decision_run_metrics(session: AsyncSession, *, metrics: dict[str, Any]) -> None:
+    """Upsert aggregated run metrics (decision_run_metrics)."""
+    import json as _json
+
+    run_id = str(metrics["run_id"])[:64]
+    cols: dict[str, Any] = {
+        "decision_id": str(metrics["decision_id"])[:64],
+        "tenant_id": str(metrics["tenant_id"])[:64],
+        "total_latency_ms": float(metrics.get("total_latency_ms", 0.0)),
+        "per_stage_latency_json": _json.dumps(metrics.get("per_stage_latency_ms", {})),
+        "tokens_in": int(metrics.get("tokens_in", 0)),
+        "tokens_out": int(metrics.get("tokens_out", 0)),
+        "total_cost_usd": metrics.get("total_cost_usd"),
+        "total_cost_jpy": metrics.get("total_cost_jpy"),
+        "unpriced_calls": int(metrics.get("unpriced_calls", 0)),
+        "tool_call_count": int(metrics.get("tool_call_count", 0)),
+        "retry_count": int(metrics.get("retry_count", 0)),
+        "guardrail_event_count": int(sum((metrics.get("guardrail_event_counts") or {}).values())),
+        "cache_hit_ratio": float(metrics.get("cache_hit_ratio", 0.0)),
+        "budget_exhausted": bool(metrics.get("budget_exhausted", False)),
+    }
+    existing = await session.get(DecisionRunMetricsORM, run_id)
+    if existing is None:
+        session.add(DecisionRunMetricsORM(run_id=run_id, **cols))
+    else:
+        for key, value in cols.items():
+            setattr(existing, key, value)
+    await session.flush()
+
+
+async def list_memory_items(
+    session: AsyncSession, *, tenant_id: str, user_id: str | None = None
+) -> list[dict[str, Any]]:
+    stmt = select_for_tenant(MemoryItemORM, tenant_id)
+    if user_id:
+        stmt = stmt.where(MemoryItemORM.user_id == user_id)
+    rows = cast(list[MemoryItemORM], (await session.execute(stmt)).scalars().all())
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        item = copy.deepcopy(r.record_json or {})
+        item.setdefault("memory_id", r.id)
+        item.setdefault("tenant_id", r.tenant_id)
+        item.setdefault("user_id", r.user_id)
+        item.setdefault("content", r.content)
+        item["source_decision_id"] = r.source_decision_id
+        item["source_outcome_id"] = r.source_outcome_id
+        item["provider"] = r.provider
+        item["provider_memory_id"] = r.provider_memory_id
+        out.append(item)
+    return out

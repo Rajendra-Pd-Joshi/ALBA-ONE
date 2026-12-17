@@ -259,8 +259,16 @@ class OutcomeAndWriteBackService:
             topic_key=lesson.topic_key,
             content=clean_ja,
             lang="ja",
+            team_id="tenant_shared",
             approval_id=f"wb_{lesson.lesson_id}",
             user_confirmed=True,
+            source_decision_id=lesson.decision_id,
+            source_outcome_id=outcome_id,
+            metadata={
+                "lesson_id": lesson.lesson_id,
+                "lesson_type": lesson.lesson_type,
+                "evidence_grade": lesson.evidence_grade,
+            },
         )
         return {
             "status": "written_back",

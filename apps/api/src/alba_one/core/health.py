@@ -260,7 +260,42 @@ async def run_deep_health_check(
     bedrock_status = await probe_bedrock_guardrail(cfg, live_network=live_net)
     model_statuses = await probe_configured_models(cfg, live_network=live_net)
 
-    all_components = [pg_status, redis_status, pinecone_status, bedrock_status, *model_statuses]
+    memory_status = ComponentStatus(
+        "memory",
+        "healthy",
+        0.0,
+        f"MEMORY_MODE={cfg.memory_mode} (local_db labelled; mem0 live requires provider keys)",
+    )
+    langsmith_status = ComponentStatus(
+        "langsmith",
+        "healthy" if cfg.langsmith_tracing else "skipped_offline",
+        0.0,
+        (
+            f"Tracing to project '{cfg.langsmith_project}' via {cfg.langsmith_endpoint}"
+            if cfg.langsmith_tracing
+            else "LANGSMITH_TRACING=false"
+        ),
+    )
+    otel_status = ComponentStatus(
+        "otel",
+        "healthy" if cfg.otel_exporter_otlp_endpoint else "skipped_offline",
+        0.0,
+        (
+            f"OTLP export to configured endpoint, service={cfg.otel_service_name}"
+            if cfg.otel_exporter_otlp_endpoint
+            else "OTEL_EXPORTER_OTLP_ENDPOINT unset; DB spans + Prometheus still active"
+        ),
+    )
+    all_components = [
+        pg_status,
+        redis_status,
+        pinecone_status,
+        bedrock_status,
+        memory_status,
+        langsmith_status,
+        otel_status,
+        *model_statuses,
+    ]
     unhealthy = [c for c in all_components if c.status == "unhealthy"]
     warning = check_eval_judge_distinct(cfg.main_model, cfg.eval_judge_model)
 

@@ -34,6 +34,7 @@ restart. Checkpointer selection by ``DATABASE_URL``:
 from __future__ import annotations
 
 import re
+import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -77,6 +78,8 @@ ToolExecutor = Callable[..., Any]
 # Step 6: real DB retrieval search (tenant, role, query, lang, top_k) -> result dict
 RetrievalSearch = Callable[..., Awaitable[dict[str, Any]]]
 DraftGenerator = Callable[[str, EvidenceLedger, str, int], list[LLMHypothesisDraft]]
+# Step 8: (tenant_id, user_id, query) -> memory dicts with provenance
+MemorySearch = Callable[..., list[dict[str, Any]]]
 
 
 class DecisionGraphState(TypedDict, total=False):
@@ -124,6 +127,9 @@ class DecisionGraphState(TypedDict, total=False):
     ops_blocked: bool
     retrieval_provenance: dict[str, Any]
     created_at: str
+    trace_id: str
+    spans: list[dict[str, Any]]
+    memory_context: list[dict[str, Any]]
     approval_due_at: str
     outcome_review_due_at: str
 
@@ -148,6 +154,78 @@ def _with_event(
     merged: DecisionGraphState = {**graph_state, **updates}  # type: ignore[typeddict-item]
     events = [*graph_state.get("events", []), _event(merged, node, phase)]
     return {**updates, "events": events, "phase": phase}
+
+
+_NODE_PHASE_STEP = {
+    "ask": "input_guardrail",
+    "clarify": "clarify",
+    "rewrite": "rewrite",
+    "retrieve": "retrieve",
+    "hypothesise": "hypothesis",
+    "validate": "confidence",
+    "judge": "judge",
+    "hitl": "approval",
+    "outcome": "outcome",
+    "writeback": "writeback",
+}
+
+
+def _span_dict(
+    state: DecisionGraphState,
+    *,
+    phase_step: str,
+    kind: str,
+    model_or_tool: str,
+    provider: str,
+    latency_ms: float,
+    status: str = "ok",
+    tokens_in: int = 0,
+    tokens_out: int = 0,
+    cost_amount: float | None = None,
+    cache_hit: bool = False,
+    attributes: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Step 8 span dict (persisted to spans table + exported by API)."""
+    return {
+        "span_id": f"sp_{uuid.uuid4().hex[:12]}",
+        "parent_span_id": None,
+        "trace_id": state.get("trace_id") or f"tr_{state.get('decision_id', '')}",
+        "tenant_id": state.get("tenant_id", ""),
+        "decision_id": state.get("decision_id"),
+        "run_id": f"run_{state.get('decision_id', '')}",
+        "attempt": 1,
+        "phase_step": phase_step,
+        "kind": kind,
+        "model_or_tool": model_or_tool,
+        "provider": provider,
+        "prompt_version": "v1.0",
+        "guardrail_version": None,
+        "model_config_version": "1.0",
+        "tool_def_hash": None,
+        "app_version": "1.0.0",
+        "lang": state.get("lang", "ja"),
+        "tokens_in": tokens_in,
+        "tokens_out": tokens_out,
+        "tokens_estimated": False,
+        "latency_ms": round(latency_ms, 2),
+        "ttfb_ms": None,
+        "status": "cache_hit" if cache_hit else status,
+        "error_type": None,
+        "retry_count": 0,
+        "cache_hit": cache_hit,
+        "cost_amount": cost_amount,
+        "cost_currency": "USD",
+        "price_table_version": "",
+        "cost_estimated": cost_amount is None,
+        "prompt_hash": "",
+        "prompt_bytes": 0,
+        "output_hash": "",
+        "output_bytes": 0,
+        "captured_prompt_redacted": None,
+        "captured_output_redacted": None,
+        "attributes": attributes or {},
+        "started_at": datetime.now(UTC).isoformat(),
+    }
 
 
 _UNRESOLVED_REF = re.compile(
@@ -262,6 +340,7 @@ def build_decision_graph(
     llm_service: DecisionLLMService | None = None,
     guardrail_pipeline: GuardrailPipeline | None = None,
     retrieval_search: RetrievalSearch | None = None,
+    memory_search: MemorySearch | None = None,
 ) -> Any:
     """Compile the main decision StateGraph with real conditional routing.
 
@@ -403,6 +482,57 @@ def build_decision_graph(
         tenant_id = state["tenant_id"]
         lang = state.get("lang", "ja")
         retrieval_provenance: dict[str, Any] = dict(state.get("retrieval_provenance", {}))
+        # Step 8: long-term memory (approved lessons/facts only, policy-gated
+        # at write) enters evidence as past_decision_lesson context with
+        # provenance — never as verified fact (validator enforces this).
+        memory_context: list[dict[str, Any]] = list(state.get("memory_context", []))
+        memory_spans: list[dict[str, Any]] = []
+        if memory_search is not None and not memory_context:
+            mem_started = time.perf_counter()
+            try:
+                found = memory_search(
+                    tenant_id=tenant_id,
+                    user_id=state.get("requester_id", ""),
+                    query=state["question"],
+                )
+            except Exception as exc:  # memory failure must not break decisions
+                found = []
+                ledger.record_gap(
+                    round_num=1,
+                    mcp_server="memory",
+                    tool_name="search_memories",
+                    reason=f"Memory search failed: {type(exc).__name__}: {exc}",
+                )
+            for mem in found[:5]:
+                memory_context.append(mem)
+                ledger.register_item(
+                    tenant_id=tenant_id,
+                    source_type="past_decision_lesson",
+                    source_id=str(mem.get("memory_id", "")),
+                    raw_text=str(mem.get("content", "")),
+                    structured_data={
+                        "origin": "long_term_memory",
+                        "label": "past decision lesson (context only, not verified fact)",
+                        "memory_id": mem.get("memory_id"),
+                        "topic_key": mem.get("topic_key"),
+                        "memory_type": mem.get("memory_type"),
+                        "provider": mem.get("provider"),
+                        "source_decision_id": mem.get("source_decision_id"),
+                        "source_outcome_id": mem.get("source_outcome_id"),
+                        "approval_id": mem.get("approval_id"),
+                    },
+                )
+            memory_spans.append(
+                _span_dict(
+                    state,
+                    phase_step="memory",
+                    kind="memory",
+                    model_or_tool="search_memories",
+                    provider="memory",
+                    latency_ms=(time.perf_counter() - mem_started) * 1000,
+                    attributes={"memory_hits": len(memory_context)},
+                )
+            )
         if retrieval_search is not None:
             # Step 6: KB evidence comes from the real DB retrieval service,
             # not the in-process demo kb_search handler (Step 7 = MCP transport
@@ -502,6 +632,8 @@ def build_decision_graph(
             "gathering",
             state="gathering",
             ledger_items=kept_items,
+            memory_context=memory_context,
+            spans=[*state.get("spans", []), *memory_spans],
             retrieval_provenance=retrieval_provenance,
             gaps=[g.to_dict() for g in ledger.gaps],
             total_tool_calls=total_tool_calls,
@@ -552,6 +684,23 @@ def build_decision_graph(
             "hypotheses_ready",
             state="hypotheses_ready",
             draft_hypotheses=[asdict(d) for d in drafts],
+            spans=[
+                *state.get("spans", []),
+                _span_dict(
+                    state,
+                    phase_step="hypothesis",
+                    kind="llm",
+                    model_or_tool=str(call_meta.get("model_configured") or llm.mode),
+                    provider=str(call_meta.get("provider") or llm.mode),
+                    latency_ms=float(call_meta.get("latency_ms") or 0.0),
+                    status="error" if call_meta.get("error") else "ok",
+                    tokens_in=int(usage.get("input_tokens", 0)),
+                    tokens_out=int(usage.get("output_tokens", 0)),
+                    cost_amount=call_meta.get("cost_usd"),
+                    cache_hit=bool((call_meta.get("cache") or {}).get("hit", False)),
+                    attributes={"task": "hypothesis_generation", "llm_mode": llm.mode},
+                ),
+            ],
             llm_mode=llm.mode,
             llm_calls=[*state.get("llm_calls", []), call_meta],
             ops_tokens_used=tokens,
@@ -725,6 +874,33 @@ def build_decision_graph(
             "awaiting_approval",
             state="awaiting_approval",
             recommendation=rec_dict,
+            spans=[
+                *state.get("spans", []),
+                _span_dict(
+                    state,
+                    phase_step="judge",
+                    kind="llm",
+                    model_or_tool=str(call_meta.get("model_configured") or llm.mode),
+                    provider=str(call_meta.get("provider") or llm.mode),
+                    latency_ms=float(call_meta.get("latency_ms") or 0.0),
+                    status="error" if call_meta.get("error") else "ok",
+                    tokens_in=int(usage.get("input_tokens", 0)),
+                    tokens_out=int(usage.get("output_tokens", 0)),
+                    cost_amount=call_meta.get("cost_usd"),
+                    cache_hit=bool((call_meta.get("cache") or {}).get("hit", False)),
+                    attributes={"task": "decision_judge", "llm_mode": llm.mode},
+                ),
+                _span_dict(
+                    state,
+                    phase_step="output_guardrail",
+                    kind="guardrail",
+                    model_or_tool=output_res.policy,
+                    provider="guardrails",
+                    latency_ms=0.0,
+                    status="blocked" if output_res.action == "block" else "ok",
+                    attributes={"policy": output_res.policy, "layer": output_res.layer},
+                ),
+            ],
             stored_calculators=stored_calcs,
             llm_mode=llm.mode,
             llm_calls=[*state.get("llm_calls", []), call_meta],
@@ -809,17 +985,41 @@ def build_decision_graph(
             return END
         return "outcome"
 
+    def _traced(name: str, fn: Callable[..., Any]) -> Callable[..., Any]:
+        async def _run(state: DecisionGraphState) -> dict[str, Any]:
+            started = time.perf_counter()
+            result = fn(state)
+            if hasattr(result, "__await__"):
+                result = await result
+            result = dict(result)
+            span = _span_dict(
+                {**state, **result},
+                phase_step=_NODE_PHASE_STEP.get(name, "api_request"),
+                kind="graph_node",
+                model_or_tool=name,
+                provider="langgraph",
+                latency_ms=(time.perf_counter() - started) * 1000,
+                status="blocked" if result.get("state") == "blocked" else "ok",
+                attributes={"node": name, "phase": result.get("phase", "")},
+            )
+            result["spans"] = [*result.get("spans", state.get("spans", [])), span]
+            if not result.get("trace_id"):
+                result["trace_id"] = state.get("trace_id") or f"tr_{state.get('decision_id', '')}"
+            return result
+
+        return _run
+
     graph = StateGraph(DecisionGraphState)
-    graph.add_node("ask", ask)
-    graph.add_node("clarify", clarify)
-    graph.add_node("rewrite", rewrite_route)
-    graph.add_node("retrieve", retrieve)
-    graph.add_node("hypothesise", hypothesise)
-    graph.add_node("validate", validate)
-    graph.add_node("judge", judge)
-    graph.add_node("hitl", hitl)
-    graph.add_node("outcome", outcome)
-    graph.add_node("writeback", writeback)
+    graph.add_node("ask", _traced("ask", ask))
+    graph.add_node("clarify", _traced("clarify", clarify))
+    graph.add_node("rewrite", _traced("rewrite", rewrite_route))
+    graph.add_node("retrieve", _traced("retrieve", retrieve))
+    graph.add_node("hypothesise", _traced("hypothesise", hypothesise))
+    graph.add_node("validate", _traced("validate", validate))
+    graph.add_node("judge", _traced("judge", judge))
+    graph.add_node("hitl", _traced("hitl", hitl))
+    graph.add_node("outcome", _traced("outcome", outcome))
+    graph.add_node("writeback", _traced("writeback", writeback))
     graph.add_edge(START, "ask")
     graph.add_conditional_edges("ask", route_after_ask, ["clarify", "rewrite", END])
     graph.add_conditional_edges("clarify", route_after_clarify, ["rewrite", END])
@@ -863,6 +1063,9 @@ def record_from_graph_state(state: dict[str, Any]) -> dict[str, Any]:
         "ops_tokens_used": int(state.get("ops_tokens_used", 0)),
         "ops_cost_usd": float(state.get("ops_cost_usd", 0.0)),
         "graph_events": state.get("events", []),
+        "trace_id": state.get("trace_id", ""),
+        "spans": state.get("spans", []),
+        "memory_context": state.get("memory_context", []),
         "graph_thread_id": state["decision_id"],
         "approval_due_at": state.get("approval_due_at"),
         "outcome_review_due_at": state.get("outcome_review_due_at"),
@@ -978,7 +1181,20 @@ def _services_from_settings(settings: Any | None) -> dict[str, Any]:
             timeout_seconds=settings.mcp_timeout_seconds,
         )
 
+    def _memory_search(*, tenant_id: str, user_id: str, query: str) -> list[dict[str, Any]]:
+        from dataclasses import asdict as _asdict
+
+        from alba_one.mcp_servers.domain_data import sync_session
+        from alba_one.memory.factory import build_memory_service
+
+        svc = build_memory_service(settings, session_factory=sync_session)
+        items = svc.search_memories(
+            tenant_id=tenant_id, user_id=user_id, query=query, team_id="tenant_shared", top_k=5
+        )
+        return [_asdict(i) for i in items]
+
     return {
+        "memory_search": _memory_search,
         "llm_service": build_decision_llm_service(settings),
         "guardrail_pipeline": build_guardrail_pipeline(settings),
         "retrieval_search": _retrieval_search,

@@ -72,6 +72,9 @@ def _merge_graph_events(record: dict[str, Any], graph_result: dict[str, Any]) ->
         "guardrail_blocked",
         "ops_tokens_used",
         "ops_cost_usd",
+        "trace_id",
+        "spans",
+        "memory_context",
     ):
         if key in graph_result:
             record[key] = graph_result[key]
@@ -100,6 +103,37 @@ async def _persist_graph_audit(
         calls=list(source.get("llm_calls", []) or []),
         lang=lang,
     )
+    # Step 8: persist unified spans + run metrics, export best-effort.
+    span_dicts = list(source.get("spans", []) or [])
+    if span_dicts:
+        await repo.save_spans(session, tenant_id=tenant_id, spans=span_dicts)
+        from alba_one.observability.queries import aggregate_decision_run_metrics
+        from alba_one.observability.spans import SpanRecord
+
+        records = []
+        for raw in span_dicts:
+            try:
+                records.append(
+                    SpanRecord(
+                        **{k: v for k, v in raw.items() if k in SpanRecord.__dataclass_fields__}
+                    )
+                )
+            except Exception:
+                continue
+        metrics = aggregate_decision_run_metrics(
+            records,
+            run_id=f"run_{decision_id}",
+            decision_id=decision_id,
+            tenant_id=tenant_id,
+            budget_exhausted=bool(source.get("ops_blocked")),
+        )
+        await repo.upsert_decision_run_metrics(session, metrics=metrics.to_dict())
+        try:
+            from alba_one.observability.service import export_spans
+
+            export_spans(get_settings(), span_dicts)
+        except Exception:
+            pass  # export never breaks a request; failures counted in recorder
 
 
 async def _hydrate_outcomes(
@@ -132,6 +166,9 @@ async def create_decision_endpoint(
     """
     decision_id = f"dec_{uuid.uuid4().hex[:10]}"
     settings = get_settings()
+    from alba_one.core.logging import trace_id_var
+
+    trace_id = trace_id_var.get() or f"tr_{decision_id}"
     daily_cost = await repo.tenant_daily_llm_cost_usd(session, tenant_id=tenant.tenant_id)
     result = await run_decision_graph(
         {
@@ -143,6 +180,7 @@ async def create_decision_endpoint(
             "workflow": payload.workflow_domain,
             "lang": (payload.language or user.language).value,
             "tenant_daily_cost_usd": daily_cost,
+            "trace_id": trace_id,
         },
         database_url=_database_url(),
         settings=settings,
@@ -568,7 +606,15 @@ async def approve_outcome_writeback_endpoint(
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
     """Steward write-back gate; lesson + KB chunks + memory item persist."""
-    svc = DecisionOSWorkflowService()
+    from alba_one.agents.outcomes.service import OutcomeAndWriteBackService
+    from alba_one.mcp_servers.domain_data import sync_session
+    from alba_one.memory.factory import build_memory_service
+
+    svc = DecisionOSWorkflowService(
+        outcomes_service=OutcomeAndWriteBackService(
+            memory_service=build_memory_service(get_settings(), session_factory=sync_session)
+        )
+    )
     await _hydrate_outcomes(svc, session, tenant.tenant_id)
     if outcome_id not in svc.outcomes.outcomes:
         raise _not_found("Outcome", outcome_id)

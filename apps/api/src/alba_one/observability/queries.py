@@ -24,7 +24,11 @@ from alba_one.observability.cost import (
     convert_usd_to_configured_jpy,
     load_price_table,
 )
-from alba_one.observability.spans import SpanRecord
+from alba_one.observability.spans import (
+    SpanRecord,
+    span_guardrail_policy,
+    span_is_budget_blocked,
+)
 
 
 def compute_percentile_cont(values: Sequence[float], p: float) -> float:
@@ -239,4 +243,108 @@ def summarize_spans_grouped(
         "fx_rate_date": pt.fx_rate_date,
         "price_table_version": pt.price_table_version,
         "groups": groups_out,
+    }
+
+
+def ops_summary(
+    spans: Sequence[SpanRecord],
+    *,
+    tenant_id: str,
+    daily_cost_limit_usd: float | None = None,
+    price_table: PriceTableConfig | None = None,
+    min_samples_for_percentiles: int = 5,
+) -> dict[str, Any]:
+    """Tenant-scoped operational summary over raw spans (Step 8 ops endpoint).
+
+    `estimated_cache_savings_usd` prices cache-hit spans' tokens through the
+    price table (what the call would have cost uncached); unpriced models
+    contribute 0. It is an estimate, labelled as such in the payload.
+    `budget.daily_cost_usd` is the priced cost of the spans passed in — the
+    caller supplies the daily window.
+    """
+    pt = price_table or load_price_table()
+    filtered = [s for s in spans if s.tenant_id == tenant_id]
+    n = len(filtered)
+
+    error_spans = sum(1 for s in filtered if s.status == "error")
+    timeout_spans = sum(1 for s in filtered if s.status == "timeout")
+    blocked_spans = sum(1 for s in filtered if s.status == "blocked")
+    cache_hits = sum(1 for s in filtered if s.cache_hit or s.status == "cache_hit")
+
+    guardrail_by_policy: dict[str, int] = {}
+    for span in filtered:
+        policy = span_guardrail_policy(span)
+        if policy is not None:
+            guardrail_by_policy[policy] = guardrail_by_policy.get(policy, 0) + 1
+
+    cost_by_model: dict[str, float] = {}
+    cost_by_decision: dict[str, float] = {}
+    priced_total = 0.0
+    unpriced_calls = 0
+    estimated_cache_savings = 0.0
+    for span in filtered:
+        if span.cost_amount is None:
+            unpriced_calls += 1
+        else:
+            priced_total += span.cost_amount
+            cost_by_model[span.model_or_tool] = (
+                cost_by_model.get(span.model_or_tool, 0.0) + span.cost_amount
+            )
+            decision_key = span.decision_id or span.run_id
+            cost_by_decision[decision_key] = (
+                cost_by_decision.get(decision_key, 0.0) + span.cost_amount
+            )
+        if span.cache_hit or span.status == "cache_hit":
+            entry = pt.models.get(span.model_or_tool)
+            if entry is not None:
+                estimated_cache_savings += (max(0, span.tokens_in) / 1_000_000.0) * entry[
+                    "input_per_1m_usd"
+                ] + (max(0, span.tokens_out) / 1_000_000.0) * entry["output_per_1m_usd"]
+
+    top_decisions = sorted(cost_by_decision.items(), key=lambda item: item[1], reverse=True)[:5]
+    daily_cost = round(priced_total, 6)
+    budget_ratio = (
+        round(daily_cost / daily_cost_limit_usd, 4)
+        if daily_cost_limit_usd is not None and daily_cost_limit_usd > 0
+        else None
+    )
+
+    return {
+        "tenant_id": tenant_id,
+        "span_count": n,
+        "error_rate": round((error_spans + timeout_spans) / n, 4) if n else 0.0,
+        "blocked_count": blocked_spans,
+        "guardrail_blocks": sum(guardrail_by_policy.values()),
+        "guardrail_blocks_by_policy": dict(sorted(guardrail_by_policy.items())),
+        "latency": compute_latency_percentiles(
+            [s.latency_ms for s in filtered],
+            min_samples=min_samples_for_percentiles,
+        ),
+        "tokens_in": sum(s.tokens_in for s in filtered),
+        "tokens_out": sum(s.tokens_out for s in filtered),
+        "tokens_total": sum(s.tokens_in + s.tokens_out for s in filtered),
+        "cost_usd": daily_cost,
+        "cost_by_model": {k: round(v, 6) for k, v in sorted(cost_by_model.items())},
+        "cost_by_decision_top": [
+            {"decision_id": decision_id, "cost_usd": round(cost, 6)}
+            for decision_id, cost in top_decisions
+        ],
+        "unpriced_calls": unpriced_calls,
+        "cache_hits": cache_hits,
+        "cache_hit_ratio": round(cache_hits / n, 4) if n else 0.0,
+        "estimated_cache_savings_usd": round(estimated_cache_savings, 6),
+        "cache_savings_estimated": True,
+        "retry_count": sum(s.retry_count for s in filtered),
+        "budget_blocked_count": sum(1 for s in filtered if span_is_budget_blocked(s)),
+        "budget": {
+            "daily_cost_usd": daily_cost,
+            "daily_cost_limit_usd": daily_cost_limit_usd,
+            "ratio": budget_ratio,
+            "near_cap": bool(budget_ratio is not None and budget_ratio > 0.85),
+        },
+        "anomalies": {
+            "error_spans": error_spans,
+            "timeout_spans": timeout_spans,
+            "blocked_spans": blocked_spans,
+        },
     }
