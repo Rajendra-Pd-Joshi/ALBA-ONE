@@ -1,26 +1,18 @@
-# ==============================================================================
-# ALBA ONE — Staging Helm Values (`deploy/helm/alba-one/values-staging.yaml`)
-# Uses managed staging RDS & ElastiCache (`devInClusterStores.enabled: false`).
-# ==============================================================================
+# Staging overlay (EKS path or demo host). Managed stores; secrets via
+# External Secrets Operator. TODO(owner) values must be filled in Step 12.
 global:
   appEnv: staging
-
-api:
-  replicaCount: 2
-  hpa:
-    minReplicas: 2
-    maxReplicas: 4
-  pdb:
-    minAvailable: 1
-
-web:
-  replicaCount: 2
-  hpa:
-    minReplicas: 2
-    maxReplicas: 4
-  pdb:
-    minAvailable: 1
-
+config:
+  APP_ENV: staging
+  CORS_ALLOWED_ORIGINS: "https://staging.alba-one.example.invalid"  # TODO(owner)
+secrets:
+  createSecret: false
+  externalSecret:
+    enabled: true
+    remoteKeyPrefix: "alba-one/staging"  # TODO(owner): match Terraform secret names
+api: {replicaCount: 2, hpa: {enabled: true, minReplicas: 2, maxReplicas: 4}, pdb: {enabled: true, minAvailable: 1}}
+web: {replicaCount: 2, hpa: {enabled: true, minReplicas: 2, maxReplicas: 4}, pdb: {enabled: true, minAvailable: 1}}
+worker: {replicaCount: 1}
 ingress:
-  host: staging.alba-one.albaconnect.co.jp
+  host: staging.alba-one.example.invalid  # TODO(owner): real staging hostname
   tlsSecretName: alba-one-staging-tls

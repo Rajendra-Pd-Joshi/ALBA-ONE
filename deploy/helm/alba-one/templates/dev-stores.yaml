@@ -1,0 +1,105 @@
+{{- if .Values.devInClusterStores.enabled }}
+# DEV / KIND / DEMO ONLY -- NOT FOR PRODUCTION. Ephemeral in-cluster stores so
+# the chart can run on a laptop cluster with no cloud account. Data is lost
+# when pods restart. Production uses RDS + ElastiCache (EKS path).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alba-one-dev-postgres-not-for-prod
+  labels:
+    app.kubernetes.io/name: alba-one-dev-postgres
+    alba-one/profile: dev-only-not-for-production
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: alba-one-dev-postgres}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: alba-one-dev-postgres}
+    spec:
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: postgres
+          image: {{ .Values.devInClusterStores.postgresImage | quote }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          ports:
+            - {name: postgres, containerPort: 5432}
+          env:
+            # Dev-only throwaway credentials; matches secrets.data DATABASE_URL
+            # only if the owner overrides both locally. TODO(owner): align.
+            - {name: POSTGRES_DB, value: alba_one}
+            - {name: POSTGRES_USER, value: alba_dev}
+            - {name: POSTGRES_PASSWORD, value: "dev-only-change-me"}
+            - {name: PGDATA, value: /tmp/pgdata}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          readinessProbe:
+            tcpSocket: {port: postgres}
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests: {cpu: "100m", memory: "256Mi"}
+            limits: {cpu: "500m", memory: "512Mi"}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alba-one-dev-postgres
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: alba-one-dev-postgres}
+  ports:
+    - {name: postgres, port: 5432, targetPort: postgres}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alba-one-dev-redis-not-for-prod
+  labels:
+    app.kubernetes.io/name: alba-one-dev-redis
+    alba-one/profile: dev-only-not-for-production
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: alba-one-dev-redis}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: alba-one-dev-redis}
+    spec:
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: redis
+          image: {{ .Values.devInClusterStores.redisImage | quote }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          ports:
+            - {name: redis, containerPort: 6379}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          readinessProbe:
+            tcpSocket: {port: redis}
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests: {cpu: "50m", memory: "64Mi"}
+            limits: {cpu: "250m", memory: "256Mi"}
+      volumes:
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 64Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alba-one-dev-redis
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: alba-one-dev-redis}
+  ports:
+    - {name: redis, port: 6379, targetPort: redis}
+{{- end }}

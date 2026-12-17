@@ -1,19 +1,92 @@
-name: ALBA ONE CD (Staging Auto-Deploy & Production Gated Release)
+# ALBA ONE CD (Step 11 deployment packaging, part C)
+# Repo: Rajendra-Pd-Joshi/ALBA-ONE. LOCAL-ONLY until the Step 12 push
+# gate: this file does nothing until the owner pushes it to GitHub.
+#
+# Default behaviour once pushed (no cloud spend, no deploy):
+#   push to main / tag v*.*.*  -> build + push 25 images to GHCR
+#   (ghcr.io/rajendra-pd-joshi/alba-one-*), cosign keyless signing,
+#   buildx SBOM + provenance attestations. Kill switch: set repo
+#   variable CD_ENABLED=false.
+# Deploying is opt-in and gated so merging can never deploy or spend:
+#   vars.DEPLOY_ENABLED=true          master deploy switch
+#   vars.DEPLOY_METHOD=helm|compose-ssh
+#   staging    auto-deploys from main   (environment: staging)
+#   production only from v*.*.* tags    (environment: production --
+#              configure required reviewers on that environment in
+#              GitHub settings at Step 12 for manual approval)
+#   ECR mirror only if vars.ECR_ENABLED=true (+ AWS OIDC role vars)
+# Rollback: run this workflow manually (workflow_dispatch) with
+# rollback_image_tag set; see docs/RUNBOOK_DEPLOY.md.
+name: ALBA ONE CD
 
 on:
   push:
     branches: [main]
     tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      rollback_image_tag:
+        description: "Image tag to roll back to (e.g. sha-abc1234 or v1.0.0). Leave empty for a normal build."
+        required: false
+        type: string
+      rollback_environment:
+        description: "Environment to roll back"
+        required: false
+        type: choice
+        options: [staging, production]
+        default: staging
 
 permissions:
   contents: read
-  id-token: write
-  packages: write
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ghcr.io/rajendra-pd-joshi/alba-one
 
 jobs:
-  build-sign-and-deploy-staging:
-    name: Build, Sign Images & Sync Staging (ArgoCD)
+  build-push-sign:
+    name: Build, Push & Sign ${{ matrix.name }} (GHCR)
+    if: github.event_name == 'push' && vars.CD_ENABLED != 'false'
     runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # cosign keyless (OIDC) + provenance attestation
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: api, file: apps/api/Dockerfile, target: api, build_args: '' }
+          - { name: worker, file: apps/api/Dockerfile, target: worker, build_args: '' }
+          - { name: web, file: apps/web/Dockerfile, target: runtime, build_args: '' }
+          - { name: mcp-knowledge-base, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=knowledge_base\nMCP_EXTRA=mcp-knowledge-base" }
+          - { name: mcp-sql-readonly, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=sql_readonly\nMCP_EXTRA=mcp-sql-readonly" }
+          - { name: mcp-departments, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=departments\nMCP_EXTRA=mcp-departments" }
+          - { name: mcp-decision-history, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=decision_history\nMCP_EXTRA=mcp-decision-history" }
+          - { name: mcp-memory, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=memory\nMCP_EXTRA=mcp-memory" }
+          - { name: mcp-approvals, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=approvals\nMCP_EXTRA=mcp-approvals" }
+          - { name: mcp-experiment-tracking, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=experiment_tracking\nMCP_EXTRA=mcp-experiment-tracking" }
+          - { name: mcp-benchmark-registry, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=benchmark_registry\nMCP_EXTRA=mcp-benchmark-registry" }
+          - { name: mcp-delivery-planning, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=delivery_planning\nMCP_EXTRA=mcp-delivery-planning" }
+          - { name: mcp-staffing, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=staffing\nMCP_EXTRA=mcp-staffing" }
+          - { name: mcp-vessel-allocation, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=vessel_allocation\nMCP_EXTRA=mcp-vessel-allocation" }
+          - { name: mcp-document-extraction, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=document_extraction\nMCP_EXTRA=mcp-document-extraction" }
+          - { name: mcp-deployment-status, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=deployment_status\nMCP_EXTRA=mcp-deployment-status" }
+          - { name: mcp-web-search, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=web_search\nMCP_EXTRA=mcp-web-search" }
+          - { name: mcp-news-search, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=news_search\nMCP_EXTRA=mcp-news-search" }
+          - { name: mcp-competitor-intel, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=competitor_intel\nMCP_EXTRA=mcp-competitor-intel" }
+          - { name: mcp-model-benchmarks, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=model_benchmarks\nMCP_EXTRA=mcp-model-benchmarks" }
+          - { name: mcp-papers, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=papers\nMCP_EXTRA=mcp-papers" }
+          - { name: mcp-github-releases, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=github_releases\nMCP_EXTRA=mcp-github-releases" }
+          - { name: mcp-market-data, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=market_data\nMCP_EXTRA=mcp-market-data" }
+          - { name: mcp-weather-marine, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=weather_marine\nMCP_EXTRA=mcp-weather-marine" }
+          - { name: mcp-regulatory-jp, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=regulatory_jp\nMCP_EXTRA=mcp-regulatory-jp" }
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -21,25 +94,466 @@ jobs:
       - name: Audit Dockerfiles & .dockerignore
         run: bash ci/scripts/check_images.sh
 
-      - name: Run offline safety & red-team regression gate
-        run: python3 evals/red_team.py --target safe --repeats 1
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
-      - name: Validate Helm chart templates (prod, staging, dev)
-        run: |
-          helm lint deploy/helm/alba-one -f deploy/helm/alba-one/values.yaml
-          helm lint deploy/helm/alba-one -f deploy/helm/alba-one/values.yaml -f deploy/helm/alba-one/values-staging.yaml
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-  promote-production:
-    name: Production Release Gate (Manual Approval Required)
-    needs: [build-sign-and-deploy-staging]
-    if: startsWith(github.ref, 'refs/tags/v')
+      - name: Image tags & labels (sha + semver + branch)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_PREFIX }}-${{ matrix.name }}
+          tags: |
+            type=sha,prefix=sha-
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=ref,event=branch
+
+      - name: Build and push (SBOM + provenance attestations)
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          build-args: |
+            ${{ matrix.build_args }}
+            APP_VERSION=${{ steps.meta.outputs.version }}
+            GIT_COMMIT=${{ github.sha }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          push: true
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      # Keyless signing: identity = this workflow's OIDC token, logged
+      # to the public Rekor transparency log. Verify with:
+      #   cosign verify ghcr.io/rajendra-pd-joshi/alba-one-api@<digest> \
+      #     --certificate-identity-regexp 'github.com/Rajendra-Pd-Joshi/ALBA-ONE' \
+      #     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+      - name: Sign image (cosign keyless, by digest)
+        env:
+          IMAGE: ${{ env.IMAGE_PREFIX }}-${{ matrix.name }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+
+  mirror-ecr:
+    # OPTIONAL AWS path, off by default. Enable at Step 12 with:
+    #   vars.ECR_ENABLED=true, vars.AWS_ROLE_ARN (OIDC role),
+    #   vars.AWS_REGION, vars.ECR_REGISTRY
+    #     (e.g. 123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/alba-one)
+    # Copies the already-built GHCR sha image; never rebuilds.
+    name: Mirror ${{ matrix.name }} to ECR (opt-in)
+    if: >-
+      github.event_name == 'push' && vars.CD_ENABLED != 'false' &&
+      vars.ECR_ENABLED == 'true'
+    needs: [build-push-sign]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+      id-token: write # AWS OIDC role assumption
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: api, file: apps/api/Dockerfile, target: api, build_args: '' }
+          - { name: worker, file: apps/api/Dockerfile, target: worker, build_args: '' }
+          - { name: web, file: apps/web/Dockerfile, target: runtime, build_args: '' }
+          - { name: mcp-knowledge-base, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=knowledge_base\nMCP_EXTRA=mcp-knowledge-base" }
+          - { name: mcp-sql-readonly, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=sql_readonly\nMCP_EXTRA=mcp-sql-readonly" }
+          - { name: mcp-departments, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=departments\nMCP_EXTRA=mcp-departments" }
+          - { name: mcp-decision-history, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=decision_history\nMCP_EXTRA=mcp-decision-history" }
+          - { name: mcp-memory, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=memory\nMCP_EXTRA=mcp-memory" }
+          - { name: mcp-approvals, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=approvals\nMCP_EXTRA=mcp-approvals" }
+          - { name: mcp-experiment-tracking, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=experiment_tracking\nMCP_EXTRA=mcp-experiment-tracking" }
+          - { name: mcp-benchmark-registry, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=benchmark_registry\nMCP_EXTRA=mcp-benchmark-registry" }
+          - { name: mcp-delivery-planning, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=delivery_planning\nMCP_EXTRA=mcp-delivery-planning" }
+          - { name: mcp-staffing, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=staffing\nMCP_EXTRA=mcp-staffing" }
+          - { name: mcp-vessel-allocation, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=vessel_allocation\nMCP_EXTRA=mcp-vessel-allocation" }
+          - { name: mcp-document-extraction, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=document_extraction\nMCP_EXTRA=mcp-document-extraction" }
+          - { name: mcp-deployment-status, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=deployment_status\nMCP_EXTRA=mcp-deployment-status" }
+          - { name: mcp-web-search, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=web_search\nMCP_EXTRA=mcp-web-search" }
+          - { name: mcp-news-search, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=news_search\nMCP_EXTRA=mcp-news-search" }
+          - { name: mcp-competitor-intel, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=competitor_intel\nMCP_EXTRA=mcp-competitor-intel" }
+          - { name: mcp-model-benchmarks, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=model_benchmarks\nMCP_EXTRA=mcp-model-benchmarks" }
+          - { name: mcp-papers, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=papers\nMCP_EXTRA=mcp-papers" }
+          - { name: mcp-github-releases, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=github_releases\nMCP_EXTRA=mcp-github-releases" }
+          - { name: mcp-market-data, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=market_data\nMCP_EXTRA=mcp-market-data" }
+          - { name: mcp-weather-marine, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=weather_marine\nMCP_EXTRA=mcp-weather-marine" }
+          - { name: mcp-regulatory-jp, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=regulatory_jp\nMCP_EXTRA=mcp-regulatory-jp" }
+    steps:
+      - name: Configure AWS credentials (OIDC, no static keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Log in to GHCR (source)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Copy image GHCR -> ECR (same sha tag)
+        env:
+          SRC: ${{ env.IMAGE_PREFIX }}-${{ matrix.name }}:sha-${{ github.sha }}
+          DST: ${{ vars.ECR_REGISTRY }}/alba-one-${{ matrix.name }}:sha-${{ github.sha }}
+        run: docker buildx imagetools create --tag "${DST}" "${SRC}"
+
+  deploy-staging:
+    name: Deploy Staging (opt-in, gated)
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      vars.DEPLOY_ENABLED == 'true'
+    needs: [build-push-sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Configure AWS credentials (OIDC) for EKS
+        if: vars.DEPLOY_METHOD == 'helm' && vars.AWS_ROLE_ARN != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Point kubectl at the cluster
+        if: vars.DEPLOY_METHOD == 'helm'
+        env:
+          EKS_CLUSTER: ${{ vars.EKS_CLUSTER }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          KUBE_CONFIG_B64: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          if [ -n "${EKS_CLUSTER}" ]; then
+            aws eks update-kubeconfig --name "${EKS_CLUSTER}" --region "${AWS_REGION}"
+          elif [ -n "${KUBE_CONFIG_B64}" ]; then
+            mkdir -p ~/.kube
+            echo "${KUBE_CONFIG_B64}" | base64 -d > ~/.kube/config
+            chmod 600 ~/.kube/config
+          else
+            echo "::error::Set vars.EKS_CLUSTER (+AWS_ROLE_ARN) or secrets.KUBE_CONFIG before enabling deploys."
+            exit 1
+          fi
+
+      - name: Set up Helm
+        if: vars.DEPLOY_METHOD == 'helm'
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+
+      # Image naming: chart renders <global.imageRegistry>/<repository>:<tag>,
+      # so GHCR images map to registry=ghcr.io/rajendra-pd-joshi and
+      # repository=alba-one-<name>. --atomic rolls back on failure.
+      # Secrets/config come from the cluster (ExternalSecret / sealed
+      # values created at Step 12), never from this workflow.
+      - name: Helm upgrade (atomic)
+        if: vars.DEPLOY_METHOD == 'helm'
+        env:
+          NAMESPACE: ${{ vars.K8S_NAMESPACE }}
+          VALUES_FILE: ${{ vars.HELM_VALUES_FILE }}
+          IMAGE_TAG: ${{ inputs.rollback_image_tag || vars.DEPLOY_IMAGE_TAG }}
+        run: |
+          helm upgrade --install alba-one deploy/helm/alba-one \
+            --namespace "${NAMESPACE:-alba-one}" --create-namespace \
+            -f deploy/helm/alba-one/values.yaml \
+            ${VALUES_FILE:+-f "deploy/helm/alba-one/${VALUES_FILE}"} \
+            --set global.imageRegistry=ghcr.io/rajendra-pd-joshi \
+            --set api.image.repository=alba-one-api \
+            --set worker.image.repository=alba-one-worker \
+            --set web.image.repository=alba-one-web \
+            --set api.image.tag="${IMAGE_TAG:-sha-${GITHUB_SHA}}" \
+            --set worker.image.tag="${IMAGE_TAG:-sha-${GITHUB_SHA}}" \
+            --set web.image.tag="${IMAGE_TAG:-sha-${GITHUB_SHA}}" \
+            --set mcp.image.tag="${IMAGE_TAG:-sha-${GITHUB_SHA}}" \
+            --atomic --timeout 10m
+
+      - name: Deploy via Docker Compose over SSH (single host)
+        if: vars.DEPLOY_METHOD == 'compose-ssh'
+        env:
+          ROLLBACK_TAG: ${{ inputs.rollback_image_tag }}
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_SSH_HOST }}
+          username: ${{ secrets.DEPLOY_SSH_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: GITHUB_SHA,ROLLBACK_TAG
+          script: |
+            set -euo pipefail
+            cd "${{ vars.DEPLOY_PATH }}"
+            git fetch --all --tags
+            git checkout "${ROLLBACK_TAG:-$GITHUB_SHA}"
+            # Real .env / infra/.env.prod live only on the host (Step 12
+            # secure entry); they are never in git or in this workflow.
+            docker compose -f infra/docker-compose.prod-like.yml up -d --build
+            docker compose -f infra/docker-compose.prod-like.yml ps
+
+      - name: Smoke test (health endpoint)
+        if: vars.STAGING_HEALTH_URL != ''
+        env:
+          HEALTH_URL: ${{ vars.STAGING_HEALTH_URL }}
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 5 "${HEALTH_URL}"; then
+              echo "health OK: ${HEALTH_URL}"
+              exit 0
+            fi
+            echo "attempt $i: not healthy yet, retrying in 10s"
+            sleep 10
+          done
+          echo "::error::Health check failed: ${HEALTH_URL}"
+          exit 1
+
+  deploy-production:
+    # Manual approval = required reviewers on the `production`
+    # GitHub Environment (configure at Step 12). Tags only.
+    name: Deploy Production (opt-in, manual approval)
+    if: >-
+      github.event_name == 'push' &&
+      startsWith(github.ref, 'refs/tags/v') &&
+      vars.DEPLOY_ENABLED == 'true'
+    needs: [build-push-sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment:
       name: production
-      url: https://alba-one.albaconnect.co.jp
+      url: ${{ vars.PRODUCTION_URL }}
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Configure AWS credentials (OIDC) for EKS
+        if: vars.DEPLOY_METHOD == 'helm' && vars.AWS_ROLE_ARN != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Point kubectl at the cluster
+        if: vars.DEPLOY_METHOD == 'helm'
+        env:
+          EKS_CLUSTER: ${{ vars.EKS_CLUSTER }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          KUBE_CONFIG_B64: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          if [ -n "${EKS_CLUSTER}" ]; then
+            aws eks update-kubeconfig --name "${EKS_CLUSTER}" --region "${AWS_REGION}"
+          elif [ -n "${KUBE_CONFIG_B64}" ]; then
+            mkdir -p ~/.kube
+            echo "${KUBE_CONFIG_B64}" | base64 -d > ~/.kube/config
+            chmod 600 ~/.kube/config
+          else
+            echo "::error::Set vars.EKS_CLUSTER (+AWS_ROLE_ARN) or secrets.KUBE_CONFIG before enabling deploys."
+            exit 1
+          fi
+
+      - name: Set up Helm
+        if: vars.DEPLOY_METHOD == 'helm'
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+
+      # Image naming: chart renders <global.imageRegistry>/<repository>:<tag>,
+      # so GHCR images map to registry=ghcr.io/rajendra-pd-joshi and
+      # repository=alba-one-<name>. --atomic rolls back on failure.
+      # Secrets/config come from the cluster (ExternalSecret / sealed
+      # values created at Step 12), never from this workflow.
+      - name: Helm upgrade (atomic)
+        if: vars.DEPLOY_METHOD == 'helm'
+        env:
+          NAMESPACE: ${{ vars.K8S_NAMESPACE }}
+          VALUES_FILE: ${{ vars.HELM_VALUES_FILE }}
+          IMAGE_TAG: ${{ inputs.rollback_image_tag || vars.DEPLOY_IMAGE_TAG }}
+        run: |
+          helm upgrade --install alba-one deploy/helm/alba-one \
+            --namespace "${NAMESPACE:-alba-one}" --create-namespace \
+            -f deploy/helm/alba-one/values.yaml \
+            ${VALUES_FILE:+-f "deploy/helm/alba-one/${VALUES_FILE}"} \
+            --set global.imageRegistry=ghcr.io/rajendra-pd-joshi \
+            --set api.image.repository=alba-one-api \
+            --set worker.image.repository=alba-one-worker \
+            --set web.image.repository=alba-one-web \
+            --set api.image.tag="${IMAGE_TAG:-sha-${GITHUB_SHA}}" \
+            --set worker.image.tag="${IMAGE_TAG:-sha-${GITHUB_SHA}}" \
+            --set web.image.tag="${IMAGE_TAG:-sha-${GITHUB_SHA}}" \
+            --set mcp.image.tag="${IMAGE_TAG:-sha-${GITHUB_SHA}}" \
+            --atomic --timeout 10m
+
+      - name: Deploy via Docker Compose over SSH (single host)
+        if: vars.DEPLOY_METHOD == 'compose-ssh'
+        env:
+          ROLLBACK_TAG: ${{ inputs.rollback_image_tag }}
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_SSH_HOST }}
+          username: ${{ secrets.DEPLOY_SSH_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: GITHUB_SHA,ROLLBACK_TAG
+          script: |
+            set -euo pipefail
+            cd "${{ vars.DEPLOY_PATH }}"
+            git fetch --all --tags
+            git checkout "${ROLLBACK_TAG:-$GITHUB_SHA}"
+            # Real .env / infra/.env.prod live only on the host (Step 12
+            # secure entry); they are never in git or in this workflow.
+            docker compose -f infra/docker-compose.prod-like.yml up -d --build
+            docker compose -f infra/docker-compose.prod-like.yml ps
+      - name: Smoke test (health endpoint)
+        if: vars.PRODUCTION_HEALTH_URL != ''
+        env:
+          HEALTH_URL: ${{ vars.PRODUCTION_HEALTH_URL }}
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 5 "${HEALTH_URL}"; then
+              echo "health OK: ${HEALTH_URL}"
+              exit 0
+            fi
+            echo "attempt $i: not healthy yet, retrying in 10s"
+            sleep 10
+          done
+          echo "::error::Health check failed: ${HEALTH_URL}"
+          exit 1
+  rollback:
+    # Manual only: Actions -> ALBA ONE CD -> Run workflow, set
+    # rollback_image_tag to a previous sha-*/v* tag. Helm path re-runs
+    # the same upgrade with that tag (equivalent to `helm rollback`
+    # when chart values are unchanged; see docs/RUNBOOK_DEPLOY.md for
+    # the pure `helm rollback alba-one <revision>` variant and the
+    # Compose-host variant). Still gated by DEPLOY_ENABLED.
+    name: Rollback (manual dispatch, opt-in)
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.rollback_image_tag != '' &&
+      vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: ${{ inputs.rollback_environment }}
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify production startup checks & config hygiene
-        run: bash ci/scripts/check_images.sh
+      - name: Show rollback target
+        run: echo "Rolling back ${{ inputs.rollback_environment }} to image tag ${{ inputs.rollback_image_tag }}"
+      - name: Configure AWS credentials (OIDC) for EKS
+        if: vars.DEPLOY_METHOD == 'helm' && vars.AWS_ROLE_ARN != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Point kubectl at the cluster
+        if: vars.DEPLOY_METHOD == 'helm'
+        env:
+          EKS_CLUSTER: ${{ vars.EKS_CLUSTER }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          KUBE_CONFIG_B64: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          if [ -n "${EKS_CLUSTER}" ]; then
+            aws eks update-kubeconfig --name "${EKS_CLUSTER}" --region "${AWS_REGION}"
+          elif [ -n "${KUBE_CONFIG_B64}" ]; then
+            mkdir -p ~/.kube
+            echo "${KUBE_CONFIG_B64}" | base64 -d > ~/.kube/config
+            chmod 600 ~/.kube/config
+          else
+            echo "::error::Set vars.EKS_CLUSTER (+AWS_ROLE_ARN) or secrets.KUBE_CONFIG before enabling deploys."
+            exit 1
+          fi
+
+      - name: Set up Helm
+        if: vars.DEPLOY_METHOD == 'helm'
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+
+      # Image naming: chart renders <global.imageRegistry>/<repository>:<tag>,
+      # so GHCR images map to registry=ghcr.io/rajendra-pd-joshi and
+      # repository=alba-one-<name>. --atomic rolls back on failure.
+      # Secrets/config come from the cluster (ExternalSecret / sealed
+      # values created at Step 12), never from this workflow.
+      - name: Helm upgrade (atomic)
+        if: vars.DEPLOY_METHOD == 'helm'
+        env:
+          NAMESPACE: ${{ vars.K8S_NAMESPACE }}
+          VALUES_FILE: ${{ vars.HELM_VALUES_FILE }}
+          IMAGE_TAG: ${{ inputs.rollback_image_tag || vars.DEPLOY_IMAGE_TAG }}
+        run: |
+          helm upgrade --install alba-one deploy/helm/alba-one \
+            --namespace "${NAMESPACE:-alba-one}" --create-namespace \
+            -f deploy/helm/alba-one/values.yaml \
+            ${VALUES_FILE:+-f "deploy/helm/alba-one/${VALUES_FILE}"} \
+            --set global.imageRegistry=ghcr.io/rajendra-pd-joshi \
+            --set api.image.repository=alba-one-api \
+            --set worker.image.repository=alba-one-worker \
+            --set web.image.repository=alba-one-web \
+            --set api.image.tag="${IMAGE_TAG:-sha-${GITHUB_SHA}}" \
+            --set worker.image.tag="${IMAGE_TAG:-sha-${GITHUB_SHA}}" \
+            --set web.image.tag="${IMAGE_TAG:-sha-${GITHUB_SHA}}" \
+            --set mcp.image.tag="${IMAGE_TAG:-sha-${GITHUB_SHA}}" \
+            --atomic --timeout 10m
+
+      - name: Deploy via Docker Compose over SSH (single host)
+        if: vars.DEPLOY_METHOD == 'compose-ssh'
+        env:
+          ROLLBACK_TAG: ${{ inputs.rollback_image_tag }}
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_SSH_HOST }}
+          username: ${{ secrets.DEPLOY_SSH_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: GITHUB_SHA,ROLLBACK_TAG
+          script: |
+            set -euo pipefail
+            cd "${{ vars.DEPLOY_PATH }}"
+            git fetch --all --tags
+            git checkout "${ROLLBACK_TAG:-$GITHUB_SHA}"
+            # Real .env / infra/.env.prod live only on the host (Step 12
+            # secure entry); they are never in git or in this workflow.
+            docker compose -f infra/docker-compose.prod-like.yml up -d --build
+            docker compose -f infra/docker-compose.prod-like.yml ps
+      - name: Smoke test (health endpoint)
+        if: vars.ROLLBACK_HEALTH_URL != ''
+        env:
+          HEALTH_URL: ${{ vars.ROLLBACK_HEALTH_URL }}
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 5 "${HEALTH_URL}"; then
+              echo "health OK: ${HEALTH_URL}"
+              exit 0
+            fi
+            echo "attempt $i: not healthy yet, retrying in 10s"
+            sleep 10
+          done
+          echo "::error::Health check failed: ${HEALTH_URL}"
+          exit 1

@@ -1,30 +1,36 @@
-# Ignore secrets, local envs, VCS, build artifacts, caches, and test fixtures
+# Ignore secrets, local envs, VCS, build artifacts, caches, and test fixtures.
+# NOTE: patterns without a slash only match at the context root in Docker,
+# so nested copies (apps/web/node_modules, **/__pycache__) need **/ forms.
 .git
 .github
 .env
 .env.*
 !.env.example
+infra/.env
+infra/.env.*
 *.pem
 *.key
 *.crt
 *.p12
-__pycache__/
+**/__pycache__/
 *.py[cod]
+**/*.py[cod]
 *$py.class
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.deepeval/
 .coverage
 .coverage.*
 htmlcov/
 coverage.xml
 .venv/
 venv/
-node_modules/
+**/node_modules/
 .next/
+**/.next/
 out/
 coverage/
-apps/web/.next/
 apps/web/out/
 apps/web/playwright-report/
 apps/web/test-results/
@@ -33,3 +39,4 @@ deploy/terraform/*.tfstate*
 artifacts/
 *.log
 .DS_Store
+alba_one_comprehensive_project_report.pdf

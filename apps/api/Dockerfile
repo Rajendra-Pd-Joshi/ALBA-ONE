@@ -32,12 +32,14 @@ LABEL org.opencontainers.image.title="alba-one-api" \
       org.opencontainers.image.vendor="ALBACONNECT Inc." \
       org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.revision="${GIT_COMMIT}" \
-      org.opencontainers.image.source="https://github.com/albaconnect/alba-one"
+      org.opencontainers.image.source="https://github.com/Rajendra-Pd-Joshi/ALBA-ONE"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     HOME=/home/alba \
     PATH="/opt/venv/bin:${PATH}" \
+    PYTHONPATH=/app/apps/api/src:/app \
+    MODEL_CONFIG_PATH=/app/config/models.yaml \
     TZ=Asia/Tokyo \
     TMPDIR=/tmp
 
@@ -50,11 +52,17 @@ RUN groupadd --gid 10001 alba && \
 
 WORKDIR /app
 COPY --from=builder --chown=10001:10001 /opt/venv /opt/venv
+# PYTHONPATH points at the copied src tree (not only the venv wheel) so
+# package data (mcp_servers/registry.yaml) and find_repo_root() resolution
+# (config/ontology_demo.yaml under /app) work exactly as in the repo.
 COPY --chown=10001:10001 apps/api/src /app/apps/api/src
 COPY --chown=10001:10001 apps/api/alembic /app/apps/api/alembic
+COPY --chown=10001:10001 apps/api/alembic.ini /app/apps/api/alembic.ini
 COPY --chown=10001:10001 config /app/config
 COPY --chown=10001:10001 i18n /app/i18n
 COPY --chown=10001:10001 prompts /app/prompts
+COPY --chown=10001:10001 infra/seed /app/infra/seed
+COPY --chown=10001:10001 evals/reports /app/evals/reports
 
 USER 10001:10001
 
@@ -65,6 +73,10 @@ HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
 ENTRYPOINT ["/opt/venv/bin/uvicorn", "alba_one.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header"]
 
 FROM runtime AS worker
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD ["/opt/venv/bin/python", "-c", "from alba_one.core.startup_checks import enforce_startup_checks; import os; enforce_startup_checks(dict(os.environ))"]
-ENTRYPOINT ["/opt/venv/bin/python", "-m", "alba_one.agents.hitl.outbox"]
+# Real worker (Step 11): polls decision_outbox, resumes HITL checkpoints,
+# touches a heartbeat file each poll. Also the one-shot init job:
+#   docker run ... alba-one-worker --init-db   (migrations + optional seed)
+ENV WORKER_HEARTBEAT_FILE=/tmp/alba-worker-heartbeat
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD ["/opt/venv/bin/python", "-c", "import os,time,pathlib,sys; p=pathlib.Path(os.getenv('WORKER_HEARTBEAT_FILE','/tmp/alba-worker-heartbeat')); sys.exit(0 if p.exists() and time.time()-p.stat().st_mtime < 90 else 1)"]
+ENTRYPOINT ["/opt/venv/bin/python", "-m", "alba_one.worker"]

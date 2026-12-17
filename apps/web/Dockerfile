@@ -18,6 +18,7 @@ RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=false \
 FROM ${NODE_IMAGE} AS builder
 WORKDIR /app
 ENV NODE_ENV=production \
+    APP_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     NEXT_PUBLIC_USE_MOCKS=false
 
@@ -33,9 +34,10 @@ LABEL org.opencontainers.image.title="alba-one-web" \
       org.opencontainers.image.vendor="ALBACONNECT Inc." \
       org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.revision="${GIT_COMMIT}" \
-      org.opencontainers.image.source="https://github.com/albaconnect/alba-one"
+      org.opencontainers.image.source="https://github.com/Rajendra-Pd-Joshi/ALBA-ONE"
 
 ENV NODE_ENV=production \
+    APP_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     HOME=/home/alba \
     PORT=3000 \
@@ -58,6 +60,6 @@ USER 10001:10001
 EXPOSE 3000
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
-    CMD ["node", "-e", "fetch('http://127.0.0.1:3000/ja').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+    CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/ja').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
 
 ENTRYPOINT ["node", "-e", "import('./scripts/check-startup.mjs').then(() => import('./server.js'))"]

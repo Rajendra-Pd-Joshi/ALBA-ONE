@@ -1,9 +1,10 @@
 apiVersion: v2
 name: alba-one
-description: ALBA ONE (意思決定OS) Enterprise Decision OS Helm Chart (ALBACONNECT Inc.)
+description: ALBA ONE Enterprise Decision OS (api + web + worker + 22 MCP servers)
 type: application
-version: 1.0.0
+version: 0.2.0
 appVersion: "1.0.0"
+# TODO(owner): confirm chart versioning policy before first publish (Step 12 gate).
 maintainers:
-  - name: ALBACONNECT Platform Security & SRE
-    url: https://albaconnect.co.jp/
+  - name: Rajendra Prasad Joshi
+    url: https://github.com/Rajendra-Pd-Joshi

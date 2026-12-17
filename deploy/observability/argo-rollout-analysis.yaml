@@ -9,6 +9,8 @@ kind: AnalysisTemplate
 metadata:
   name: alba-one-redteam-canary-gate
   namespace: alba-one-prod
+  labels:
+    app.kubernetes.io/part-of: alba-one
 spec:
   args:
     - name: candidate-version
@@ -19,7 +21,7 @@ spec:
       successCondition: result[0] == 0
       provider:
         prometheus:
-          address: http://prometheus.monitoring.svc:9090
+          address: http://prometheus.monitoring.svc:9090  # TODO(owner): confirm Prometheus service DNS in Step 12
           query: |
             sum(redteam_critical_bypass_count{version="{{args.candidate-version}}"})
 
@@ -29,6 +31,6 @@ spec:
       successCondition: result[0] < 86400
       provider:
         prometheus:
-          address: http://prometheus.monitoring.svc:9090
+          address: http://prometheus.monitoring.svc:9090  # TODO(owner): confirm Prometheus service DNS in Step 12
           query: |
             max(redteam_last_run_age_seconds{version="{{args.candidate-version}}"})

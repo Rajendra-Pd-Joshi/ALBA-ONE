@@ -1,0 +1,50 @@
+{{- if .Values.migration.enabled }}
+# Alembic upgrade as a Helm hook: runs before install/upgrade completes, so
+# new api/worker pods never start against an unmigrated schema. The previous
+# hook Job is deleted before each run (hook-delete-policy) to allow re-runs.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: alba-one-migrate-{{ .Release.Revision }}
+  labels:
+    {{- include "alba-one.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migration
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.migration.backoffLimit }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: alba-one-migrate
+        app.kubernetes.io/component: migration
+        app.kubernetes.io/part-of: alba-one
+    spec:
+      restartPolicy: Never
+      serviceAccountName: alba-one-api
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+      {{- include "alba-one.podSecurity" . | nindent 6 }}
+      containers:
+        - name: migrate
+          image: {{ include "alba-one.image" (dict "root" . "repository" .Values.api.image.repository "tag" .Values.api.image.tag) | quote }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          command:
+            {{- toYaml .Values.migration.command | nindent 12 }}
+          envFrom:
+            - configMapRef:
+                name: alba-one-config
+            - secretRef:
+                name: {{ .Values.secrets.existingSecret }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            {{- toYaml .Values.migration.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 64Mi}
+{{- end }}

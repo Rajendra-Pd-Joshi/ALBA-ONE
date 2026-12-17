@@ -1,15 +1,26 @@
 # ==============================================================================
-# ALBA ONE — Mutual TLS (mTLS) & Namespace PodSecurity Admission
-# (`deploy/security/mtls-and-pss.yaml`)
-# - Enforces Kubernetes Pod Security Standard `restricted` on `alba-one-prod`
-#   and `alba-one-staging`.
-# - Enforces STRICT mTLS (`PeerAuthentication`) across all pods (API <-> MCP
-#   servers, workers) and originates mTLS for the on-premise PostgreSQL link.
+# ALBA ONE — Pod Security Standards + mTLS (deploy/security/mtls-and-pss.yaml)
+# Namespaces/labels align with deploy/gitops/applications.yaml
+# (managedNamespaceMetadata) and Helm pod labels. Apply manually or via a
+# bootstrap ArgoCD app in Step 12; Istio resources only take effect if Istio
+# is installed (TODO(owner): decide service mesh on the chosen target --
+# the demo-host path does not use this file).
 # ==============================================================================
 apiVersion: v1
 kind: Namespace
 metadata:
   name: alba-one-prod
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+    istio-injection: enabled
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: alba-one-staging
   labels:
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: latest
@@ -26,15 +37,44 @@ spec:
   mtls:
     mode: STRICT
 ---
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: alba-one-strict-mtls
+  namespace: alba-one-staging
+spec:
+  mtls:
+    mode: STRICT
+---
+# Only the api may call MCP servers (mirrors Helm NetworkPolicy; identity is
+# the api ServiceAccount alba-one-api created by the chart).
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: alba-one-mcp-only-from-api
+  namespace: alba-one-prod
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: mcp-server
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: ["cluster.local/ns/alba-one-prod/sa/alba-one-api"]
+---
+# TODO(owner): on-prem KB PostgreSQL mTLS destination. Replace the
+# example.invalid host + credential with the real endpoint/cert in Step 12,
+# or delete if the KB store moves to RDS.
 apiVersion: networking.istio.io/v1beta1
 kind: DestinationRule
 metadata:
   name: onprem-kb-postgres-mtls
   namespace: alba-one-prod
 spec:
-  host: onprem-kb-db.internal.albaconnect.co.jp
+  host: onprem-kb-db.example.invalid
   trafficPolicy:
     tls:
       mode: MUTUAL
       credentialName: onprem-kb-client-mtls-cert
-      sni: onprem-kb-db.internal.albaconnect.co.jp
+      sni: onprem-kb-db.example.invalid

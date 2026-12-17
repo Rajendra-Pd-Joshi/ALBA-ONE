@@ -1,3 +1,8 @@
+# ALBA ONE CI (Step 11 deployment packaging, part C)
+# Repo: Rajendra-Pd-Joshi/ALBA-ONE. Workflows are local-only until the
+# Step 12 GitHub push gate is approved by the owner; nothing here needs
+# real secrets -- every credential-looking value below is a labelled
+# dummy for offline/fake-mode tests (APP_ENV=test, *_MODE=fake).
 name: ALBA ONE CI
 
 on:
@@ -6,10 +11,18 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   secret-scan:
     name: Secret Scan (gitleaks)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -23,6 +36,7 @@ jobs:
   lint-typecheck-test:
     name: Lint, Type-Check, Unit & Contract Tests (Python 3.12)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -47,6 +61,7 @@ jobs:
       - name: Run Mypy type-checker
         run: uv run mypy apps/api/src
 
+      # Dummy env only: fake/local modes, no real provider keys, no spend.
       - name: Run unit, contract, and safety meta-tests
         env:
           APP_ENV: test
@@ -66,7 +81,7 @@ jobs:
           PINECONE_INDEX_NAME: alba-one-kb
           COHERE_API_KEY: test-cohere-key
           REDIS_URL: redis://localhost:6379/0
-          DATABASE_URL: postgresql+psycopg://alba:alba@localhost:5432/alba_one
+          DATABASE_URL: sqlite:///./test.db
           AWS_REGION: ap-northeast-1
           BEDROCK_GUARDRAIL_ID: gr-test123456
           BEDROCK_GUARDRAIL_VERSION: "1"
@@ -75,6 +90,7 @@ jobs:
           EMBEDDING_MODE: fake
           VECTOR_STORE_MODE: local
           RERANK_MODE: fake
+          MEMORY_MODE: local_db
           MCP_TRANSPORT_MODE: in_process_test
           MCP_EXTERNAL_MODE: fake
           DEPLOYMENT_STATUS_MODE: fake
@@ -84,8 +100,9 @@ jobs:
         run: uv run pytest apps/api/tests/unit apps/api/tests/mcp -v
 
   web-typecheck-test:
-    name: Web Type-Check & Unit Tests (Node 22)
+    name: Web Type-Check, Unit Tests & Build (Node 22)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: apps/web
@@ -106,8 +123,15 @@ jobs:
       - name: Type-check
         run: npm run typecheck
 
-      - name: Unit tests
+      - name: Unit tests (vitest)
         run: npm run test:unit
+
+      # Production build must reject mocks; no secrets needed at build time.
+      - name: Production build (mocks forbidden)
+        env:
+          APP_ENV: production
+          NEXT_PUBLIC_USE_MOCKS: "false"
+        run: npm run build
 
   eval-gate:
     # Step 10: offline evals + red-team regression. Fail-on-critical only
@@ -116,6 +140,7 @@ jobs:
     # (evals/thresholds.proposed.yaml is proposed, not approved).
     name: Offline Evals & Red-Team Gate (fake judge, draft goldens)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [lint-typecheck-test]
     steps:
       - name: Checkout repository
@@ -148,7 +173,7 @@ jobs:
           MCP_TRANSPORT_MODE: in_process_test
           MCP_EXTERNAL_MODE: fake
           WEB_SEARCH_PROVIDER: fake
-          DATABASE_URL: sqlite+aiosqlite:////tmp/alba_ci_evals.db
+          DATABASE_URL: sqlite:///./test.db
         run: uv run python -m evals.run_all_evals --allow-draft --gate critical
 
       - name: Upload eval reports
@@ -159,11 +184,43 @@ jobs:
           path: evals/reports/
           retention-days: 30
 
-
-  image-hardening-and-scan:
-    name: Container Hardening & Trivy Scan
+  image-build-scan:
+    # All 25 images: api + worker + web + 22 MCP servers (registry.yaml
+    # ports 8101-8122). Build only (push: false); CD publishes. Per-image
+    # GHA layer cache keeps the matrix affordable.
+    name: Image ${{ matrix.name }} (build, hardening, Trivy)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [secret-scan, lint-typecheck-test, web-typecheck-test]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: api, file: apps/api/Dockerfile, target: api, build_args: '' }
+          - { name: worker, file: apps/api/Dockerfile, target: worker, build_args: '' }
+          - { name: web, file: apps/web/Dockerfile, target: runtime, build_args: '' }
+          - { name: mcp-knowledge-base, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=knowledge_base\nMCP_EXTRA=mcp-knowledge-base" }
+          - { name: mcp-sql-readonly, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=sql_readonly\nMCP_EXTRA=mcp-sql-readonly" }
+          - { name: mcp-departments, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=departments\nMCP_EXTRA=mcp-departments" }
+          - { name: mcp-decision-history, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=decision_history\nMCP_EXTRA=mcp-decision-history" }
+          - { name: mcp-memory, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=memory\nMCP_EXTRA=mcp-memory" }
+          - { name: mcp-approvals, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=approvals\nMCP_EXTRA=mcp-approvals" }
+          - { name: mcp-experiment-tracking, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=experiment_tracking\nMCP_EXTRA=mcp-experiment-tracking" }
+          - { name: mcp-benchmark-registry, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=benchmark_registry\nMCP_EXTRA=mcp-benchmark-registry" }
+          - { name: mcp-delivery-planning, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=delivery_planning\nMCP_EXTRA=mcp-delivery-planning" }
+          - { name: mcp-staffing, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=staffing\nMCP_EXTRA=mcp-staffing" }
+          - { name: mcp-vessel-allocation, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=vessel_allocation\nMCP_EXTRA=mcp-vessel-allocation" }
+          - { name: mcp-document-extraction, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=document_extraction\nMCP_EXTRA=mcp-document-extraction" }
+          - { name: mcp-deployment-status, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=deployment_status\nMCP_EXTRA=mcp-deployment-status" }
+          - { name: mcp-web-search, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=web_search\nMCP_EXTRA=mcp-web-search" }
+          - { name: mcp-news-search, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=news_search\nMCP_EXTRA=mcp-news-search" }
+          - { name: mcp-competitor-intel, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=competitor_intel\nMCP_EXTRA=mcp-competitor-intel" }
+          - { name: mcp-model-benchmarks, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=model_benchmarks\nMCP_EXTRA=mcp-model-benchmarks" }
+          - { name: mcp-papers, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=papers\nMCP_EXTRA=mcp-papers" }
+          - { name: mcp-github-releases, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=github_releases\nMCP_EXTRA=mcp-github-releases" }
+          - { name: mcp-market-data, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=market_data\nMCP_EXTRA=mcp-market-data" }
+          - { name: mcp-weather-marine, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=weather_marine\nMCP_EXTRA=mcp-weather-marine" }
+          - { name: mcp-regulatory-jp, file: apps/api/Dockerfile.mcp, target: runtime, build_args: "MCP_SERVER=regulatory_jp\nMCP_EXTRA=mcp-regulatory-jp" }
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -171,20 +228,107 @@ jobs:
       - name: Static Dockerfile & .dockerignore audit
         run: bash ci/scripts/check_images.sh
 
-      - name: Build API, Worker, and Web images
-        run: |
-          docker build --target api -t alba-one/api:ci -f apps/api/Dockerfile .
-          docker build --target worker -t alba-one/worker:ci -f apps/api/Dockerfile .
-          docker build -t alba-one/web:ci -f apps/web/Dockerfile .
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
-      - name: Verify non-root, read-only start & absence of secrets in built images
-        run: bash ci/scripts/check_images.sh alba-one/api:ci alba-one/worker:ci alba-one/web:ci
+      - name: Build image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          build-args: |
+            ${{ matrix.build_args }}
+            APP_VERSION=ci
+            GIT_COMMIT=${{ github.sha }}
+          tags: alba-one/${{ matrix.name }}:ci
+          load: true
+          push: false
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
-      - name: Run Trivy vulnerability scanner on built images
+      - name: Verify non-root, read-only start & absence of secrets
+        run: bash ci/scripts/check_images.sh alba-one/${{ matrix.name }}:ci
+
+      - name: Trivy vulnerability scan
         uses: aquasecurity/trivy-action@0.28.0
         with:
-          image-ref: "alba-one/api:ci"
-          format: "table"
+          image-ref: alba-one/${{ matrix.name }}:ci
+          format: table
           exit-code: "1"
           ignore-unfixed: true
-          severity: "CRITICAL,HIGH"
+          severity: CRITICAL,HIGH
+
+  compose-validate:
+    # `docker compose config` only renders/validates; it starts nothing
+    # and spends nothing. Dummy env = .env.example (fake-mode defaults).
+    name: Compose Config Validation (dummy env)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Render dev compose (all profiles) with dummy env
+        run: |
+          cp .env.example .env
+          docker compose -f infra/docker-compose.yml --profile all config -q
+          docker compose -f infra/docker-compose.yml --profile core config --services
+
+      - name: Render prod-like compose with dummy env
+        run: |
+          cp .env.example infra/.env.prod
+          cp .env.example infra/.env
+          docker compose -f infra/docker-compose.prod-like.yml --profile all config -q
+
+  helm-validate:
+    name: Helm Lint & Template (prod, staging, dev values)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+
+      - name: Lint and template all value sets
+        run: |
+          helm lint deploy/helm/alba-one -f deploy/helm/alba-one/values.yaml
+          helm lint deploy/helm/alba-one -f deploy/helm/alba-one/values.yaml -f deploy/helm/alba-one/values-staging.yaml
+          helm lint deploy/helm/alba-one -f deploy/helm/alba-one/values.yaml -f deploy/helm/alba-one/values-prod.yaml
+          helm lint deploy/helm/alba-one -f deploy/helm/alba-one/values.yaml -f deploy/helm/alba-one/values-dev.yaml
+          helm template alba-one deploy/helm/alba-one -f deploy/helm/alba-one/values.yaml > /tmp/rendered-prod.yaml
+          helm template alba-one deploy/helm/alba-one -f deploy/helm/alba-one/values.yaml -f deploy/helm/alba-one/values-staging.yaml > /tmp/rendered-staging.yaml
+          helm template alba-one deploy/helm/alba-one -f deploy/helm/alba-one/values.yaml -f deploy/helm/alba-one/values-prod.yaml > /tmp/rendered-prod-values.yaml
+          helm template alba-one deploy/helm/alba-one -f deploy/helm/alba-one/values.yaml -f deploy/helm/alba-one/values-dev.yaml > /tmp/rendered-dev.yaml
+          wc -l /tmp/rendered-*.yaml
+
+  terraform-validate:
+    # fmt + validate with no backend and no AWS credentials: init
+    # -backend=false never touches state or a cloud account.
+    name: Terraform Fmt & Validate (no backend, no credentials)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: deploy/terraform
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+          terraform_wrapper: false
+
+      - name: Format check
+        run: terraform fmt -check -diff
+
+      - name: Init (no backend) and validate
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate

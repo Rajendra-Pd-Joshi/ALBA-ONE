@@ -1,30 +1,90 @@
 # ==============================================================================
-# ALBA ONE — Docker Compose (infra/docker-compose.yml)
-# Uses `x-mcp-service` YAML anchor and Compose profiles (`core`, `domain`, `external`, `all`)
-# so developers only launch the MCP servers they need:
-#   make mcp-up PROFILE=core
+# ALBA ONE — Docker Compose, full-stack local DEMO (infra/docker-compose.yml)
+# Step 11 deployment packaging. Target-agnostic; no cloud, no real keys.
+#
+# One command (web + api + worker + migrate/seed + postgres/pgvector +
+# redis + all 22 MCP servers):
+#   make up            # = docker compose -f infra/docker-compose.yml --profile all up --build -d
+# Smaller: make up-core / up-domain / up-external (MCP profiles from
+# apps/api/src/alba_one/mcp_servers/registry.yaml: core=5 domain=8 external=9).
+# Without a profile only postgres/redis/migrate/api/worker/web start; the
+# API then has no MCP servers to call (tool calls fail per-tool).
+#
+# DEMO MODE, labelled: APP_ENV=development, AUTH_STUB_ENABLED=true, fake
+# LLM/Bedrock/embedding/rerank/external modes, dummy keys, synthetic seed.
+# Never call this production. Override any value via infra/.env or the
+# shell (interpolation defaults below); real keys belong in infra/.env
+# (git-ignored), never in this file.
+# URLs: web http://localhost:3000/ja  api http://localhost:8000/api/v1/health
+#       MCP http://localhost:8101-8122/mcp (Bearer dev-mcp-token)
 # ==============================================================================
+name: alba-one
+
+x-demo-env: &demo-env
+  APP_ENV: "${APP_ENV:-development}"
+  LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+  DEFAULT_LANGUAGE: "${DEFAULT_LANGUAGE:-ja}"
+  MODEL_CONFIG_PATH: "${MODEL_CONFIG_PATH:-/app/config/models.yaml}"
+  STARTUP_PING_ENABLED: "${STARTUP_PING_ENABLED:-false}"
+  CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-http://localhost:3000}"
+  AUTH_STUB_ENABLED: "${AUTH_STUB_ENABLED:-true}"
+  MAIN_MODEL: "${MAIN_MODEL:-gpt-4o-2024-08-06}"
+  JUDGE_MODEL: "${JUDGE_MODEL:-gpt-4o-2024-08-06}"
+  EVAL_JUDGE_MODEL: "${EVAL_JUDGE_MODEL:-claude-3-5-sonnet-20241022}"
+  EMBEDDING_MODEL: "${EMBEDDING_MODEL:-text-embedding-3-large}"
+  EMBEDDING_DIMENSIONS: "${EMBEDDING_DIMENSIONS:-1536}"
+  EMBEDDING_MODE: "${EMBEDDING_MODE:-fake}"
+  VECTOR_STORE_MODE: "${VECTOR_STORE_MODE:-local}"
+  RERANK_MODE: "${RERANK_MODE:-fake}"
+  LLM_MODE: "${LLM_MODE:-fake}"
+  BEDROCK_MODE: "${BEDROCK_MODE:-fake}"
+  GATEWAY_PROVIDER: "${GATEWAY_PROVIDER:-portkey}"
+  GATEWAY_BASE_URL: "${GATEWAY_BASE_URL:-https://api.portkey.ai/v1}"
+  GATEWAY_API_KEY: "${GATEWAY_API_KEY:-demo-fake-gateway-key-not-a-real-secret}"
+  OPENAI_API_KEY: "${OPENAI_API_KEY:-demo-fake-openai-key-not-a-real-secret}"
+  PINECONE_API_KEY: "${PINECONE_API_KEY:-demo-fake-pinecone-key-not-a-real-secret}"
+  PINECONE_INDEX_NAME: "${PINECONE_INDEX_NAME:-alba-one-kb}"
+  COHERE_API_KEY: "${COHERE_API_KEY:-demo-fake-cohere-key-not-a-real-secret}"
+  AWS_REGION: "${AWS_REGION:-ap-northeast-1}"
+  BEDROCK_GUARDRAIL_ID: "${BEDROCK_GUARDRAIL_ID:-demo-fake-guardrail}"
+  BEDROCK_GUARDRAIL_VERSION: "${BEDROCK_GUARDRAIL_VERSION:-1}"
+  MEM0_API_KEY: "${MEM0_API_KEY:-demo-fake-mem0-key-not-a-real-secret}"
+  MEMORY_MODE: "${MEMORY_MODE:-local_db}"
+  LANGSMITH_TRACING: "${LANGSMITH_TRACING:-false}"
+  LANGSMITH_API_KEY: "${LANGSMITH_API_KEY:-demo-fake-langsmith-key-not-a-real-secret}"
+  MCP_TRANSPORT_MODE: "${MCP_TRANSPORT_MODE:-streamable_http}"
+  MCP_BEARER_TOKEN: "${MCP_BEARER_TOKEN:-dev-mcp-token}"
+  MCP_EXTERNAL_MODE: "${MCP_EXTERNAL_MODE:-fake}"
+  WEB_SEARCH_PROVIDER: "${WEB_SEARCH_PROVIDER:-fake}"
+  DEPLOYMENT_STATUS_MODE: "${DEPLOYMENT_STATUS_MODE:-fake}"
+  SEED_DEMO_DATA_ON_STARTUP: "${SEED_DEMO_DATA_ON_STARTUP:-false}"
+
+x-app-build: &app-build
+  context: ..
+  dockerfile: apps/api/Dockerfile
+  args:
+    APP_VERSION: ${APP_VERSION:-1.0.0}
+    GIT_COMMIT: ${GIT_COMMIT:-unknown}
 
 x-mcp-service: &mcp-service
-  build:
-    context: ..
-    dockerfile: apps/api/Dockerfile.mcp
   restart: unless-stopped
-  env_file:
-    - ../.env
   read_only: true
   tmpfs:
-    - /tmp
+    - /tmp:size=64m,noexec,nosuid,nodev
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
   depends_on:
-    postgres:
-      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
     redis:
       condition: service_healthy
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
 
 services:
   postgres:
-    image: postgres:16-alpine
-    container_name: alba-one-postgres
+    image: pgvector/pgvector:pg16
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-alba}
@@ -32,214 +92,679 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-alba_one}
       TZ: Asia/Tokyo
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - alba_pg_data:/var/lib/postgresql/data
-      - ./seed:/docker-entrypoint-initdb.d:ro
+      - pg_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-alba} -d $${POSTGRES_DB:-alba_one}"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 12
+      start_period: 10s
 
   redis:
     image: redis:7.4-alpine
-    container_name: alba-one-redis
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
     volumes:
-      - alba_redis_data:/data
+      - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
-      retries: 10
+      retries: 12
+      start_period: 5s
 
-  api:
+  # One-shot init: Alembic upgrade head, then labelled synthetic demo seed
+  # (KB/ontology/domain records + infra/seed/*.sql demo tables/views).
+  # api/worker/mcp wait for this to complete successfully.
+  migrate:
+    image: alba-one-worker:${ALBA_IMAGE_TAG:-local}
     build:
-      context: ..
-      dockerfile: apps/api/Dockerfile
-    container_name: alba-one-api
-    restart: unless-stopped
-    env_file:
-      - ../.env
+      <<: *app-build
+      target: worker
+    restart: "no"
+    command: ["--init-db"]
     environment:
-      DATABASE_URL: postgresql+psycopg://alba:alba_dev_password@postgres:5432/alba_one
-      REDIS_URL: redis://redis:6379/0
-      MODEL_CONFIG_PATH: /app/config/models.yaml
-    ports:
-      - "8000:8000"
+      <<: *demo-env
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+      SEED_DEMO_DATA: "${SEED_DEMO_DATA:-true}"
+      SEED_DEMO_SQL: "${SEED_DEMO_SQL:-true}"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+
+  api:
+    image: alba-one-api:${ALBA_IMAGE_TAG:-local}
+    build:
+      <<: *app-build
+      target: api
+    restart: unless-stopped
+    environment:
+      <<: *demo-env
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+      MCP_KNOWLEDGE_BASE_HOST: "mcp-knowledge_base"
+      MCP_SQL_READONLY_HOST: "mcp-sql_readonly"
+      MCP_DEPARTMENTS_HOST: "mcp-departments"
+      MCP_APPROVALS_HOST: "mcp-approvals"
+      MCP_EXPERIMENT_TRACKING_HOST: "mcp-experiment_tracking"
+      MCP_BENCHMARK_REGISTRY_HOST: "mcp-benchmark_registry"
+      MCP_DECISION_HISTORY_HOST: "mcp-decision_history"
+      MCP_MEMORY_HOST: "mcp-memory"
+      MCP_DELIVERY_PLANNING_HOST: "mcp-delivery_planning"
+      MCP_STAFFING_HOST: "mcp-staffing"
+      MCP_VESSEL_ALLOCATION_HOST: "mcp-vessel_allocation"
+      MCP_DOCUMENT_EXTRACTION_HOST: "mcp-document_extraction"
+      MCP_DEPLOYMENT_STATUS_HOST: "mcp-deployment_status"
+      MCP_WEB_SEARCH_HOST: "mcp-web_search"
+      MCP_NEWS_SEARCH_HOST: "mcp-news_search"
+      MCP_COMPETITOR_INTEL_HOST: "mcp-competitor_intel"
+      MCP_MODEL_BENCHMARKS_HOST: "mcp-model_benchmarks"
+      MCP_PAPERS_HOST: "mcp-papers"
+      MCP_GITHUB_RELEASES_HOST: "mcp-github_releases"
+      MCP_MARKET_DATA_HOST: "mcp-market_data"
+      MCP_WEATHER_MARINE_HOST: "mcp-weather_marine"
+      MCP_REGULATORY_JP_HOST: "mcp-regulatory_jp"
+    ports:
+      - "${API_PORT:-8000}:8000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      test: ["CMD", "/opt/venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 6
+      start_period: 20s
 
-  # --- Core Profile MCP Servers ---
+  worker:
+    image: alba-one-worker:${ALBA_IMAGE_TAG:-local}
+    build:
+      <<: *app-build
+      target: worker
+    restart: unless-stopped
+    environment:
+      <<: *demo-env
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/opt/venv/bin/python", "-c", "import os,time,pathlib,sys; p=pathlib.Path(os.getenv('WORKER_HEARTBEAT_FILE','/tmp/alba-worker-heartbeat')); sys.exit(0 if p.exists() and time.time()-p.stat().st_mtime < 90 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  web:
+    image: alba-one-web:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    restart: unless-stopped
+    environment:
+      APP_ENV: "${APP_ENV:-development}"
+      NODE_ENV: production
+      NEXT_PUBLIC_USE_MOCKS: "false"
+      WEB_AUTH_MODE: "${WEB_AUTH_MODE:-dev_stub}"
+      FASTAPI_INTERNAL_URL: http://api:8000
+      WEB_BASE_URL: "${WEB_BASE_URL:-http://localhost:3000}"
+      SESSION_SECRET: "${SESSION_SECRET:-demo-session-secret-not-a-real-secret}"
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+      - /app/.next/cache:size=128m,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ja').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  # --- MCP servers (generated from registry.yaml; drift-checked by
+  # --- ci/scripts/check_images.sh) ---
   mcp-knowledge_base:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: knowledge_base, MCP_EXTRA: mcp-knowledge-base } }
-    environment: { MCP_SERVER: knowledge_base, MCP_PORT: "8101" }
-    ports: ["8101:8101"]
+    image: alba-one-mcp-knowledge-base:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: knowledge_base
+        MCP_EXTRA: mcp-knowledge-base
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "knowledge_base"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8101"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8101:8101"
     profiles: ["core", "all"]
 
   mcp-sql_readonly:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: sql_readonly, MCP_EXTRA: mcp-sql-readonly } }
-    environment: { MCP_SERVER: sql_readonly, MCP_PORT: "8102" }
-    ports: ["8102:8102"]
+    image: alba-one-mcp-sql-readonly:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: sql_readonly
+        MCP_EXTRA: mcp-sql-readonly
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "sql_readonly"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8102"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8102:8102"
     profiles: ["core", "all"]
 
   mcp-departments:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: departments, MCP_EXTRA: mcp-departments } }
-    environment: { MCP_SERVER: departments, MCP_PORT: "8103" }
-    ports: ["8103:8103"]
+    image: alba-one-mcp-departments:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: departments
+        MCP_EXTRA: mcp-departments
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "departments"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8103"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8103:8103"
     profiles: ["core", "all"]
 
-  mcp-decision_history:
-    <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: decision_history, MCP_EXTRA: mcp-decision-history } }
-    environment: { MCP_SERVER: decision_history, MCP_PORT: "8107" }
-    ports: ["8107:8107"]
-    profiles: ["core", "all"]
-
-  mcp-memory:
-    <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: memory, MCP_EXTRA: mcp-memory } }
-    environment: { MCP_SERVER: memory, MCP_PORT: "8108" }
-    ports: ["8108:8108"]
-    profiles: ["core", "all"]
-
-  # --- Domain Profile MCP Servers ---
   mcp-approvals:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: approvals, MCP_EXTRA: mcp-approvals } }
-    environment: { MCP_SERVER: approvals, MCP_PORT: "8104" }
-    ports: ["8104:8104"]
+    image: alba-one-mcp-approvals:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: approvals
+        MCP_EXTRA: mcp-approvals
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "approvals"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8104"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8104:8104"
     profiles: ["domain", "all"]
 
   mcp-experiment_tracking:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: experiment_tracking, MCP_EXTRA: mcp-experiment-tracking } }
-    environment: { MCP_SERVER: experiment_tracking, MCP_PORT: "8105" }
-    ports: ["8105:8105"]
+    image: alba-one-mcp-experiment-tracking:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: experiment_tracking
+        MCP_EXTRA: mcp-experiment-tracking
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "experiment_tracking"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8105"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8105:8105"
     profiles: ["domain", "all"]
 
   mcp-benchmark_registry:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: benchmark_registry, MCP_EXTRA: mcp-benchmark-registry } }
-    environment: { MCP_SERVER: benchmark_registry, MCP_PORT: "8106" }
-    ports: ["8106:8106"]
+    image: alba-one-mcp-benchmark-registry:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: benchmark_registry
+        MCP_EXTRA: mcp-benchmark-registry
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "benchmark_registry"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8106"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8106:8106"
     profiles: ["domain", "all"]
+
+  mcp-decision_history:
+    <<: *mcp-service
+    image: alba-one-mcp-decision-history:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: decision_history
+        MCP_EXTRA: mcp-decision-history
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "decision_history"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8107"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8107:8107"
+    profiles: ["core", "all"]
+
+  mcp-memory:
+    <<: *mcp-service
+    image: alba-one-mcp-memory:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: memory
+        MCP_EXTRA: mcp-memory
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "memory"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8108"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8108:8108"
+    profiles: ["core", "all"]
 
   mcp-delivery_planning:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: delivery_planning, MCP_EXTRA: mcp-delivery-planning } }
-    environment: { MCP_SERVER: delivery_planning, MCP_PORT: "8109" }
-    ports: ["8109:8109"]
+    image: alba-one-mcp-delivery-planning:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: delivery_planning
+        MCP_EXTRA: mcp-delivery-planning
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "delivery_planning"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8109"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8109:8109"
     profiles: ["domain", "all"]
 
   mcp-staffing:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: staffing, MCP_EXTRA: mcp-staffing } }
-    environment: { MCP_SERVER: staffing, MCP_PORT: "8110" }
-    ports: ["8110:8110"]
+    image: alba-one-mcp-staffing:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: staffing
+        MCP_EXTRA: mcp-staffing
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "staffing"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8110"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8110:8110"
     profiles: ["domain", "all"]
 
   mcp-vessel_allocation:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: vessel_allocation, MCP_EXTRA: mcp-vessel-allocation } }
-    environment: { MCP_SERVER: vessel_allocation, MCP_PORT: "8111" }
-    ports: ["8111:8111"]
+    image: alba-one-mcp-vessel-allocation:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: vessel_allocation
+        MCP_EXTRA: mcp-vessel-allocation
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "vessel_allocation"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8111"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8111:8111"
     profiles: ["domain", "all"]
 
   mcp-document_extraction:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: document_extraction, MCP_EXTRA: mcp-document-extraction } }
-    environment: { MCP_SERVER: document_extraction, MCP_PORT: "8112" }
-    ports: ["8112:8112"]
+    image: alba-one-mcp-document-extraction:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: document_extraction
+        MCP_EXTRA: mcp-document-extraction
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "document_extraction"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8112"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8112:8112"
     profiles: ["domain", "all"]
 
   mcp-deployment_status:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: deployment_status, MCP_EXTRA: mcp-deployment-status } }
-    environment: { MCP_SERVER: deployment_status, MCP_PORT: "8113" }
-    ports: ["8113:8113"]
+    image: alba-one-mcp-deployment-status:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: deployment_status
+        MCP_EXTRA: mcp-deployment-status
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "deployment_status"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8113"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8113:8113"
     profiles: ["domain", "all"]
 
-  # --- External Profile MCP Servers ---
   mcp-web_search:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: web_search, MCP_EXTRA: mcp-web-search } }
-    environment: { MCP_SERVER: web_search, MCP_PORT: "8114" }
-    ports: ["8114:8114"]
+    image: alba-one-mcp-web-search:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: web_search
+        MCP_EXTRA: mcp-web-search
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "web_search"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8114"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8114:8114"
     profiles: ["external", "all"]
 
   mcp-news_search:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: news_search, MCP_EXTRA: mcp-news-search } }
-    environment: { MCP_SERVER: news_search, MCP_PORT: "8115" }
-    ports: ["8115:8115"]
+    image: alba-one-mcp-news-search:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: news_search
+        MCP_EXTRA: mcp-news-search
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "news_search"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8115"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8115:8115"
     profiles: ["external", "all"]
 
   mcp-competitor_intel:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: competitor_intel, MCP_EXTRA: mcp-competitor-intel } }
-    environment: { MCP_SERVER: competitor_intel, MCP_PORT: "8116" }
-    ports: ["8116:8116"]
+    image: alba-one-mcp-competitor-intel:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: competitor_intel
+        MCP_EXTRA: mcp-competitor-intel
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "competitor_intel"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8116"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8116:8116"
     profiles: ["external", "all"]
 
   mcp-model_benchmarks:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: model_benchmarks, MCP_EXTRA: mcp-model-benchmarks } }
-    environment: { MCP_SERVER: model_benchmarks, MCP_PORT: "8117" }
-    ports: ["8117:8117"]
+    image: alba-one-mcp-model-benchmarks:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: model_benchmarks
+        MCP_EXTRA: mcp-model-benchmarks
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "model_benchmarks"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8117"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8117:8117"
     profiles: ["external", "all"]
 
   mcp-papers:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: papers, MCP_EXTRA: mcp-papers } }
-    environment: { MCP_SERVER: papers, MCP_PORT: "8118" }
-    ports: ["8118:8118"]
+    image: alba-one-mcp-papers:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: papers
+        MCP_EXTRA: mcp-papers
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "papers"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8118"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8118:8118"
     profiles: ["external", "all"]
 
   mcp-github_releases:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: github_releases, MCP_EXTRA: mcp-github-releases } }
-    environment: { MCP_SERVER: github_releases, MCP_PORT: "8119" }
-    ports: ["8119:8119"]
+    image: alba-one-mcp-github-releases:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: github_releases
+        MCP_EXTRA: mcp-github-releases
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "github_releases"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8119"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8119:8119"
     profiles: ["external", "all"]
 
   mcp-market_data:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: market_data, MCP_EXTRA: mcp-market-data } }
-    environment: { MCP_SERVER: market_data, MCP_PORT: "8120" }
-    ports: ["8120:8120"]
-    retries: 3
+    image: alba-one-mcp-market-data:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: market_data
+        MCP_EXTRA: mcp-market-data
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "market_data"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8120"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8120:8120"
     profiles: ["external", "all"]
 
   mcp-weather_marine:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: weather_marine, MCP_EXTRA: mcp-weather-marine } }
-    environment: { MCP_SERVER: weather_marine, MCP_PORT: "8121" }
-    ports: ["8121:8121"]
+    image: alba-one-mcp-weather-marine:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: weather_marine
+        MCP_EXTRA: mcp-weather-marine
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "weather_marine"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8121"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8121:8121"
     profiles: ["external", "all"]
 
   mcp-regulatory_jp:
     <<: *mcp-service
-    build: { context: .., dockerfile: apps/api/Dockerfile.mcp, args: { MCP_SERVER: regulatory_jp, MCP_EXTRA: mcp-regulatory-jp } }
-    environment: { MCP_SERVER: regulatory_jp, MCP_PORT: "8122" }
-    ports: ["8122:8122"]
+    image: alba-one-mcp-regulatory-jp:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: regulatory_jp
+        MCP_EXTRA: mcp-regulatory-jp
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      <<: *demo-env
+      MCP_SERVER: "regulatory_jp"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8122"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-alba}:${POSTGRES_PASSWORD:-alba_dev_password}@postgres:5432/${POSTGRES_DB:-alba_one}"
+      REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8122:8122"
     profiles: ["external", "all"]
 
 volumes:
-  alba_pg_data:
-  alba_redis_data:
+  pg_data:
+  redis_data:

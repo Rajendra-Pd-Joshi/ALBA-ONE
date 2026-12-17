@@ -21,21 +21,11 @@ ENV UV_COMPILE_BYTECODE=1 \
 
 COPY pyproject.toml uv.lock README.md /build/
 COPY apps/api/pyproject.toml /build/apps/api/pyproject.toml
-COPY apps/api/src/alba_one/__init__.py /build/apps/api/src/alba_one/__init__.py
-COPY apps/api/src/alba_one/core /build/apps/api/src/alba_one/core
-COPY apps/api/src/alba_one/schemas /build/apps/api/src/alba_one/schemas
-COPY apps/api/src/alba_one/guardrails /build/apps/api/src/alba_one/guardrails
-COPY apps/api/src/alba_one/kb /build/apps/api/src/alba_one/kb
-COPY apps/api/src/alba_one/memory /build/apps/api/src/alba_one/memory
-COPY apps/api/src/alba_one/mcp_client /build/apps/api/src/alba_one/mcp_client
-COPY apps/api/src/alba_one/mcp_servers/__init__.py /build/apps/api/src/alba_one/mcp_servers/__init__.py
-COPY apps/api/src/alba_one/mcp_servers/base.py /build/apps/api/src/alba_one/mcp_servers/base.py
-COPY apps/api/src/alba_one/mcp_servers/calculators_base.py /build/apps/api/src/alba_one/mcp_servers/calculators_base.py
-COPY apps/api/src/alba_one/mcp_servers/domain_handlers.py /build/apps/api/src/alba_one/mcp_servers/domain_handlers.py
-COPY apps/api/src/alba_one/mcp_servers/calculator_handlers.py /build/apps/api/src/alba_one/mcp_servers/calculator_handlers.py
-COPY apps/api/src/alba_one/mcp_servers/handlers.py /build/apps/api/src/alba_one/mcp_servers/handlers.py
-COPY apps/api/src/alba_one/mcp_servers/registry.yaml /build/apps/api/src/alba_one/mcp_servers/registry.yaml
-COPY apps/api/src/alba_one/mcp_servers/${MCP_SERVER} /build/apps/api/src/alba_one/mcp_servers/${MCP_SERVER}
+# Whole src tree: mcp_servers import alba_one.db, retrieval, factory,
+# adapters, domain_data, kb, guardrails, memory, ... — the previous subset
+# copy produced images that crashed on import. Dependency isolation is
+# kept via --extra ${MCP_EXTRA} below, not by pruning source files.
+COPY apps/api/src /build/apps/api/src
 
 RUN --mount=type=secret,id=pip_index_url,required=false \
     UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --frozen --no-dev --no-editable --package alba-one --extra ${MCP_EXTRA} --no-cache
@@ -49,16 +39,19 @@ LABEL org.opencontainers.image.title="alba-one-mcp-${MCP_SERVER}" \
       org.opencontainers.image.vendor="ALBACONNECT Inc." \
       org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.revision="${GIT_COMMIT}" \
-      org.opencontainers.image.source="https://github.com/albaconnect/alba-one"
+      org.opencontainers.image.source="https://github.com/Rajendra-Pd-Joshi/ALBA-ONE"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     HOME=/home/alba \
     PATH="/opt/venv/bin:${PATH}" \
+    PYTHONPATH=/app/apps/api/src:/app \
+    MODEL_CONFIG_PATH=/app/config/models.yaml \
     TZ=Asia/Tokyo \
     TMPDIR=/tmp \
     MCP_SERVER=${MCP_SERVER} \
     MCP_TRANSPORT=streamable-http \
+    MCP_HOST=0.0.0.0 \
     MCP_PORT=8100
 
 RUN groupadd --gid 10001 alba && \
@@ -72,11 +65,18 @@ COPY --from=builder --chown=10001:10001 /opt/venv /opt/venv
 COPY --from=builder --chown=10001:10001 /build/apps/api/src /app/apps/api/src
 COPY --chown=10001:10001 config /app/config
 COPY --chown=10001:10001 i18n /app/i18n
+COPY --chown=10001:10001 prompts /app/prompts
+COPY --chown=10001:10001 infra/seed /app/infra/seed
 
 USER 10001:10001
 EXPOSE 8100
 
-HEALTHCHECK --interval=15s --timeout=5s --retries=3 \
-    CMD ["/opt/venv/bin/python", "-c", "import os, sys; assert os.getenv('MCP_SERVER'); sys.exit(0)"]
+# Real HTTP probe: the bearer middleware answers 401 without a token, which
+# proves the server is up and enforcing auth; 200/405 also count as up.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
+    CMD ["/opt/venv/bin/python", "-c", "import os,sys,urllib.request,urllib.error; port=os.getenv('MCP_PORT','8100'); req=urllib.request.Request(f'http://127.0.0.1:{port}/mcp', method='GET');\ntry:\n urllib.request.urlopen(req, timeout=3); sys.exit(0)\nexcept urllib.error.HTTPError as e:\n sys.exit(0 if e.code in (401,403,404,405,406) else 1)\nexcept Exception:\n sys.exit(1)"]
 
-ENTRYPOINT ["/opt/venv/bin/python", "-c", "import os, runpy; srv = os.environ['MCP_SERVER']; runpy.run_module(f'alba_one.mcp_servers.{srv}.server', run_name='__main__')"]
+# server.py main = run_mcp_server_cli: honours MCP_TRANSPORT / MCP_HOST /
+# MCP_PORT env and --transport/--host/--port/--check-only args appended
+# after the image name (sys.argv[1:] reaches argparse via runpy).
+ENTRYPOINT ["/opt/venv/bin/python", "-c", "import os, runpy, sys; srv = os.environ['MCP_SERVER']; sys.argv = [f'alba_one.mcp_servers.{srv}.server', *sys.argv[1:]]; runpy.run_module(f'alba_one.mcp_servers.{srv}.server', run_name='__main__')"]

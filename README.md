@@ -4,7 +4,7 @@
 
 > **Problem:** Company decisions live in scattered data — databases, documents, past decisions, and people's heads. A chatbot that answers from one source hallucinates, a search box that only matches keywords misses Japanese documents, and a system with no human approval lets an AI act on its own.
 >
-> **Status (2026-12-17, Step 10):** the LangGraph decision graph runs in the API path with the LLM gateway and all 7 guardrail layers, and KB evidence now comes from the real DB retrieval service: document ingestion (PII redaction, chunking, embedding, DB + vector-store sync), hybrid dense + Sudachi FTS search with RRF and reranking, tenant/ACL/validity filtering before rerank, persisted ontology entities/relations, and provenance on every KB response. Local proof uses labelled fake modes (`LLM_MODE`/`BEDROCK_MODE`/`EMBEDDING_MODE`/`RERANK_MODE=fake`, `VECTOR_STORE_MODE=local`, all forbidden in staging/production); live gateway embeddings, Pinecone, Cohere, Postgres pgvector/FTS and deployment are unverified pending provider keys, spend approval and a live Postgres — not yet production/deployed.
+> **Status (2026-12-17, Step 11):** the LangGraph decision graph runs in the API path with the LLM gateway and all 7 guardrail layers, and KB evidence now comes from the real DB retrieval service: document ingestion (PII redaction, chunking, embedding, DB + vector-store sync), hybrid dense + Sudachi FTS search with RRF and reranking, tenant/ACL/validity filtering before rerank, persisted ontology entities/relations, and provenance on every KB response. Local proof uses labelled fake modes (`LLM_MODE`/`BEDROCK_MODE`/`EMBEDDING_MODE`/`RERANK_MODE=fake`, `VECTOR_STORE_MODE=local`, all forbidden in staging/production); Deployment packaging is complete (25 images, full-stack Compose, Helm with all 22 MCP servers, Terraform, gated CI/CD — see Deployment below), but live gateway embeddings, Pinecone, Cohere, Postgres pgvector/FTS and an actual deployment are unverified pending the Step 12 target decision, provider keys and spend approval — not yet production/deployed.
 >
 > **Solution:** A Decision OS: one workflow that searches all company knowledge (hybrid search + reranking), checks every claim against its source, and puts a human approval step before any decision is acted on — with 7 layers of safety checks around it.
 
@@ -162,6 +162,44 @@ production (Alembic migrations, incl. pgvector), SQLite file for local/test
 (`DATABASE_URL=sqlite+aiosqlite:///./alba_one.db`, schema auto-created,
 `SEED_DEMO_DATA_ON_STARTUP=true` loads the labelled synthetic demo KB
 idempotently). Restarting the API no longer loses decisions.
+
+## Deployment (Step 11 packaging — not yet deployed)
+
+Deployment is packaged but **not live**: Steps 2–11 are local commits,
+not pushed, and the target choice is a Step 12 owner gate. What exists:
+
+- **25 images** (api, worker, web, 22 MCP servers) from digest-pinned,
+  non-root, read-only-rootfs Dockerfiles; CI
+  (`.github/workflows/ci.yml`) builds + Trivy-scans all of them with
+  dummy fake-mode env and no secrets.
+- **CD** (`.github/workflows/cd.yml`) publishes to GHCR
+  (`ghcr.io/rajendra-pd-joshi/alba-one-*`, sha + semver tags, cosign
+  keyless signatures, SBOM/provenance) once pushed. Deploys are gated
+  behind `vars.DEPLOY_ENABLED` — merging deploys nothing and spends
+  nothing. Staging auto-deploys from `main` when enabled; production
+  is tag-only behind the `production` GitHub Environment's manual
+  approval; rollback is a manual workflow dispatch.
+- **Options** ([`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)): (A)
+  single-host Docker Compose demo — cheapest, labelled fake demo first,
+  live mode only with capped keys; (B) AWS EKS production — Terraform
+  (VPC/EKS/RDS/ElastiCache) + Helm + ArgoCD under `deploy/`, several
+  hundred USD/month before LLM spend, only for a real tenant; (C)
+  PaaS middle ground for the core-profile subset. Recommendation: A
+  first, B only with a real tenant.
+- **Env contract:** [`.env.example`](.env.example) is the complete,
+  code-cross-checked inventory. Fake-mode defaults run offline as a
+  labelled demo; `staging`/`production` refuse to boot with them
+  (`core/startup_checks.py`) and require live modes, real OIDC, TLS
+  data stores, and real secrets via secure entry.
+- **Procedures:** [`docs/RUNBOOK_DEPLOY.md`](docs/RUNBOOK_DEPLOY.md)
+  (both paths, migrate/seed, smoke tests, backup/restore, rollback,
+  troubleshooting) and [`deploy/README.md`](deploy/README.md)
+  (artifact map). Key rotation:
+  [`deploy/runbooks/key-rotation.md`](deploy/runbooks/key-rotation.md).
+
+Unverified until Step 12: workflows have never run on GitHub, no image
+has been pushed/pulled, no Helm/Terraform apply, no live provider or
+Postgres — all current proof is local, labelled fake/local modes.
 
 ## Project structure
 

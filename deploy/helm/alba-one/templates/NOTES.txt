@@ -1,0 +1,6 @@
+ALBA ONE chart installed (Step 11 packaging; target choice is Step 12).
+Environment: {{ .Values.global.appEnv }}  Namespace: {{ .Release.Namespace }}
+Web/API via Ingress host: {{ .Values.ingress.host }} (TODO(owner): real host)
+MCP servers: {{ len .Values.mcp.servers }} deployments (registry-generated).
+Before real use: replace every TODO(owner)/example.invalid value, confirm
+secrets path (ExternalSecret vs pre-created Secret), and run smoke tests.

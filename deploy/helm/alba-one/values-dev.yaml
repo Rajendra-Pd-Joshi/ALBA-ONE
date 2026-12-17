@@ -1,24 +1,27 @@
-# ==============================================================================
-# ALBA ONE — Local Kind / Dev Cluster Values (`deploy/helm/alba-one/values-dev.yaml`)
-# WARNING: NOT FOR PRODUCTION. Enables ephemeral in-cluster Postgres & Redis
-# strictly for local `kind` testing. Production uses managed RDS + ElastiCache.
-# ==============================================================================
+# Local kind / demo-cluster overlay. NOT FOR PRODUCTION.
+# In-cluster Postgres/Redis + chart-created placeholder Secret so a demo can
+# run with zero cloud accounts. Real keys still owner-supplied at install.
 global:
   appEnv: development
-
+config:
+  APP_ENV: development
+  MCP_EXTERNAL_MODE: fake
+  LLM_MODE: fake
+  EMBEDDING_MODE: fake
+  RERANK_MODE: fake
+  BEDROCK_MODE: fake
+  AUTH_STUB_ENABLED: "true"
+  OIDC_ISSUER: "https://idp.example.invalid"
+secrets:
+  createSecret: true  # dev only; placeholders from values.yaml, override locally
+  externalSecret:
+    enabled: false
 devInClusterStores:
-  # NOT FOR PRODUCTION — only for local kind cluster testing
   enabled: true
-
-api:
-  replicaCount: 1
-  hpa:
-    enabled: false
-
-web:
-  replicaCount: 1
-  hpa:
-    enabled: false
-
-worker:
-  replicaCount: 1
+api: {replicaCount: 1, hpa: {enabled: false}, pdb: {enabled: false}}
+web: {replicaCount: 1, hpa: {enabled: false}, pdb: {enabled: false}}
+worker: {replicaCount: 1, pdb: {enabled: false}}
+ingress:
+  enabled: false
+networkPolicy:
+  enabled: false  # kind default CNI may not enforce policies anyway

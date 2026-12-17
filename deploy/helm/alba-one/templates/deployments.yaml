@@ -1,161 +1,123 @@
+{{- $root := . }}
+{{- range $c := list "api" "web" "worker" }}
+{{- $v := index $root.Values $c }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: alba-one-api
+  name: alba-one-{{ $c }}
   labels:
-    app.kubernetes.io/name: alba-one-api
-    app.kubernetes.io/tier: backend
+    {{- include "alba-one.labels" $root | nindent 4 }}
+    app.kubernetes.io/name: alba-one-{{ $c }}
+    app.kubernetes.io/component: {{ $c }}
+  {{- if $root.Values.global.reloaderEnabled }}
   annotations:
-    reloader.stakater.com/auto: "{{ .Values.global.reloaderEnabled }}"
+    reloader.stakater.com/auto: "true"
+  {{- end }}
 spec:
-  replicas: {{ .Values.api.replicaCount }}
+  replicas: {{ $v.replicaCount }}
   selector:
     matchLabels:
-      app.kubernetes.io/name: alba-one-api
+      app.kubernetes.io/name: alba-one-{{ $c }}
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: alba-one-api
-        app.kubernetes.io/tier: backend
+        app.kubernetes.io/name: alba-one-{{ $c }}
+        app.kubernetes.io/component: {{ $c }}
+        app.kubernetes.io/part-of: alba-one
+      annotations:
+        checksum/config: {{ include (print $root.Template.BasePath "/configmap.yaml") $root | sha256sum }}
     spec:
-      serviceAccountName: alba-one-api
-      automountServiceAccountToken: false
-      securityContext:
-        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      serviceAccountName: alba-one-{{ $c }}
+      automountServiceAccountToken: {{ $root.Values.serviceAccount.automountServiceAccountToken }}
+      {{- include "alba-one.podSecurity" $root | nindent 6 }}
       containers:
-        - name: api
-          image: "{{ .Values.global.imageRegistry }}/{{ .Values.api.image.repository }}:{{ .Values.api.image.tag }}"
-          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+        - name: {{ $c }}
+          image: {{ include "alba-one.image" (dict "root" $root "repository" $v.image.repository "tag" $v.image.tag) | quote }}
+          imagePullPolicy: {{ $root.Values.global.imagePullPolicy }}
           securityContext:
-            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+            {{- toYaml $root.Values.containerSecurityContext | nindent 12 }}
+          {{- if $v.port }}
           ports:
             - name: http
-              containerPort: 8000
-          envFrom:
-            - configMapRef:
-                name: alba-one-config
-            - secretRef:
-                name: alba-one-external-secrets
-          volumeMounts:
-            - name: tmp-dir
-              mountPath: /tmp
-          livenessProbe:
-            httpGet:
-              path: /api/v1/health
-              port: http
-            initialDelaySeconds: 10
-            periodSeconds: 15
-          readinessProbe:
-            httpGet:
-              path: /api/v1/health
-              port: http
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          resources:
-            {{- toYaml .Values.api.resources | nindent 12 }}
-      volumes:
-        - name: tmp-dir
-          emptyDir:
-            medium: Memory
-            sizeLimit: 64Mi
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: alba-one-web
-  labels:
-    app.kubernetes.io/name: alba-one-web
-    app.kubernetes.io/tier: frontend
-  annotations:
-    reloader.stakater.com/auto: "{{ .Values.global.reloaderEnabled }}"
-spec:
-  replicas: {{ .Values.web.replicaCount }}
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: alba-one-web
-  template:
-    metadata:
-      labels:
-        app.kubernetes.io/name: alba-one-web
-        app.kubernetes.io/tier: frontend
-    spec:
-      serviceAccountName: alba-one-web
-      automountServiceAccountToken: false
-      securityContext:
-        {{- toYaml .Values.podSecurityContext | nindent 8 }}
-      containers:
-        - name: web
-          image: "{{ .Values.global.imageRegistry }}/{{ .Values.web.image.repository }}:{{ .Values.web.image.tag }}"
-          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
-          securityContext:
-            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
-          ports:
-            - name: http
-              containerPort: 3000
+              containerPort: {{ $v.port }}
+          {{- end }}
+          {{- if eq $c "web" }}
           env:
             - name: APP_ENV
-              value: "{{ .Values.global.appEnv }}"
+              value: {{ $root.Values.global.appEnv | quote }}
             - name: NEXT_PUBLIC_USE_MOCKS
               value: "false"
             - name: FASTAPI_INTERNAL_URL
-              value: "http://alba-one-api:8000"
-          volumeMounts:
-            - name: tmp-dir
-              mountPath: /tmp
-            - name: next-cache
-              mountPath: /app/.next/cache
-          resources:
-            {{- toYaml .Values.web.resources | nindent 12 }}
-      volumes:
-        - name: tmp-dir
-          emptyDir:
-            medium: Memory
-            sizeLimit: 64Mi
-        - name: next-cache
-          emptyDir:
-            sizeLimit: 128Mi
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: alba-one-worker
-  labels:
-    app.kubernetes.io/name: alba-one-worker
-    app.kubernetes.io/tier: worker
-  annotations:
-    reloader.stakater.com/auto: "{{ .Values.global.reloaderEnabled }}"
-spec:
-  replicas: {{ .Values.worker.replicaCount }}
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: alba-one-worker
-  template:
-    metadata:
-      labels:
-        app.kubernetes.io/name: alba-one-worker
-        app.kubernetes.io/tier: worker
-    spec:
-      serviceAccountName: alba-one-worker
-      automountServiceAccountToken: false
-      securityContext:
-        {{- toYaml .Values.podSecurityContext | nindent 8 }}
-      containers:
-        - name: worker
-          image: "{{ .Values.global.imageRegistry }}/{{ .Values.worker.image.repository }}:{{ .Values.worker.image.tag }}"
-          securityContext:
-            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+              value: "http://alba-one-api:{{ $root.Values.api.port }}"
+          {{- else }}
           envFrom:
             - configMapRef:
                 name: alba-one-config
             - secretRef:
-                name: alba-one-external-secrets
+                name: {{ $root.Values.secrets.existingSecret }}
+          {{- end }}
+          {{- if eq $c "api" }}
+          env:
+            {{- range $s := $root.Values.mcp.servers }}
+            - name: MCP_{{ $s.name | upper }}_HOST
+              value: {{ $s.dnsName | quote }}
+            - name: MCP_{{ $s.name | upper }}_PORT
+              value: {{ $s.port | quote }}
+            {{- end }}
+          {{- end }}
           volumeMounts:
-            - name: tmp-dir
+            - name: tmp
               mountPath: /tmp
+            {{- if eq $c "web" }}
+            - name: next-cache
+              mountPath: /app/.next/cache
+            {{- end }}
+          {{- if eq $c "api" }}
+          livenessProbe:
+            httpGet: {path: /api/v1/health, port: http}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: {path: /api/v1/health, port: http}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          {{- else if eq $c "web" }}
+          livenessProbe:
+            httpGet: {path: /ja, port: http}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: {path: /ja, port: http}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          {{- end }}
           resources:
-            {{- toYaml .Values.worker.resources | nindent 12 }}
+            {{- toYaml $v.resources | nindent 12 }}
       volumes:
-        - name: tmp-dir
-          emptyDir:
-            medium: Memory
-            sizeLimit: 64Mi
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 64Mi}
+        {{- if eq $c "web" }}
+        - name: next-cache
+          emptyDir: {sizeLimit: 128Mi}
+        {{- end }}
+---
+{{- if $v.port }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: alba-one-{{ $c }}
+  labels:
+    {{- include "alba-one.labels" $root | nindent 4 }}
+    app.kubernetes.io/name: alba-one-{{ $c }}
+    app.kubernetes.io/component: {{ $c }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: alba-one-{{ $c }}
+  ports:
+    - name: http
+      port: {{ $v.port }}
+      targetPort: http
+---
+{{- end }}
+{{- end }}

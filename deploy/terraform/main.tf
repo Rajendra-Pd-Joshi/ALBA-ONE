@@ -1,111 +1,122 @@
-# ==============================================================================
-# ALBA ONE — Terraform Infrastructure as Code (`deploy/terraform/main.tf`)
-# Provisions managed production stores in `ap-northeast-1` (Tokyo):
-# - Managed Amazon RDS PostgreSQL 16 (`pgvector`, Multi-AZ, KMS encryption,
-#   `rds.force_ssl = 1`, IAM Database Authentication enabled)
-# - Managed Amazon ElastiCache Redis 7 (`transit_encryption_enabled = true`,
-#   `at_rest_encryption_enabled = true`, auth token via Secrets Manager)
-# - AWS KMS CMK with automatic annual key rotation (`enable_key_rotation = true`)
-# - Note: Customer's on-premise knowledge PostgreSQL is NOT deployed here;
-#   it connects over AWS Direct Connect / Site-to-Site VPN with mTLS and
-#   read-only SQL views (see `docs/KB_EXTRACTION.md` & `docs/SECURITY.md`).
-# ==============================================================================
-terraform {
-  required_version = ">= 1.8.0"
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 5.70"
-    }
+# ALBA ONE — VPC for the EKS path (deploy/terraform/main.tf)
+# Public subnets: NAT + load balancers. Private subnets: EKS nodes.
+# Private data subnets: RDS + ElastiCache (no NAT route needed, isolated).
+# Choosing the simpler demo-host path instead? Skip this whole directory;
+# see deploy/helm/README.md. Nothing here has been applied (Step 12 gate).
+
+locals {
+  name       = "${var.project}-${var.environment}"
+  is_prod    = var.environment == "production"
+  azs        = slice(data.aws_availability_zones.available.names, 0, var.az_count)
+  common_tags = merge({
+    Project     = var.project
+    Environment = var.environment
+    ManagedBy   = "terraform"
+  }, var.tags)
+}
+
+data "aws_availability_zones" "available" {
+  state = "available"
+}
+
+resource "aws_vpc" "main" {
+  cidr_block           = var.vpc_cidr
+  enable_dns_hostnames = true
+  enable_dns_support   = true
+  tags                 = { Name = local.name }
+}
+
+resource "aws_internet_gateway" "main" {
+  vpc_id = aws_vpc.main.id
+  tags   = { Name = local.name }
+}
+
+resource "aws_subnet" "public" {
+  count                   = var.az_count
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = cidrsubnet(var.vpc_cidr, 8, count.index)
+  availability_zone       = local.azs[count.index]
+  map_public_ip_on_launch = true
+  tags = {
+    Name                                        = "${local.name}-public-${count.index}"
+    "kubernetes.io/role/elb"                    = "1"
+    "kubernetes.io/cluster/${local.name}"       = "shared"
   }
 }
 
-variable "environment" {
-  type    = string
-  default = "production"
-}
-
-variable "aws_region" {
-  type    = string
-  default = "ap-northeast-1"
-}
-
-variable "vpc_id" {
-  type = string
-}
-
-variable "private_data_subnet_ids" {
-  type = list(string)
-}
-
-provider "aws" {
-  region = var.aws_region
-}
-
-resource "aws_kms_key" "alba_data_cmk" {
-  description             = "ALBA ONE (${var.environment}) CMK for RDS, ElastiCache, and Secrets Manager"
-  deletion_window_in_days = 30
-  enable_key_rotation     = true
-}
-
-resource "aws_db_parameter_group" "postgres16_tls" {
-  name   = "alba-one-${var.environment}-pg16-tls"
-  family = "postgres16"
-
-  parameter {
-    name  = "rds.force_ssl"
-    value = "1"
+resource "aws_subnet" "private" {
+  count             = var.az_count
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = cidrsubnet(var.vpc_cidr, 8, 10 + count.index)
+  availability_zone = local.azs[count.index]
+  tags = {
+    Name                                  = "${local.name}-private-${count.index}"
+    "kubernetes.io/role/internal-elb"     = "1"
+    "kubernetes.io/cluster/${local.name}" = "shared"
   }
 }
 
-resource "aws_db_subnet_group" "data_subnets" {
-  name       = "alba-one-${var.environment}-db-subnets"
-  subnet_ids = var.private_data_subnet_ids
+resource "aws_subnet" "data" {
+  count             = var.az_count
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = cidrsubnet(var.vpc_cidr, 8, 20 + count.index)
+  availability_zone = local.azs[count.index]
+  tags              = { Name = "${local.name}-data-${count.index}" }
 }
 
-resource "aws_db_instance" "alba_postgres" {
-  identifier                            = "alba-one-${var.environment}-pg"
-  engine                                = "postgres"
-  engine_version                        = "16.4"
-  instance_class                        = "db.r6g.large" # TODO(owner): tune from measured load tests
-  allocated_storage                     = 100
-  max_allocated_storage                 = 500
-  storage_encrypted                     = true
-  kms_key_id                            = aws_kms_key.alba_data_cmk.arn
-  multi_az                              = var.environment == "production"
-  db_name                               = "alba_one"
-  username                              = "alba_app"
-  manage_master_user_password           = true
-  master_user_secret_kms_key_id         = aws_kms_key.alba_data_cmk.arn
-  iam_database_authentication_enabled   = true
-  db_subnet_group_name                  = aws_db_subnet_group.data_subnets.name
-  parameter_group_name                  = aws_db_parameter_group.postgres16_tls.name
-  publicly_accessible                   = false
-  deletion_protection                   = var.environment == "production"
-  backup_retention_period               = 14
-  performance_insights_enabled          = true
-  performance_insights_kms_key_id       = aws_kms_key.alba_data_cmk.arn
-  skip_final_snapshot                   = var.environment != "production"
+resource "aws_eip" "nat" {
+  count  = var.single_nat_gateway ? 1 : var.az_count
+  domain = "vpc"
+  tags   = { Name = "${local.name}-nat-${count.index}" }
 }
 
-resource "aws_elasticache_subnet_group" "redis_subnets" {
-  name       = "alba-one-${var.environment}-redis-subnets"
-  subnet_ids = var.private_data_subnet_ids
+resource "aws_nat_gateway" "main" {
+  count         = var.single_nat_gateway ? 1 : var.az_count
+  allocation_id = aws_eip.nat[count.index].id
+  subnet_id     = aws_subnet.public[count.index].id
+  tags          = { Name = "${local.name}-nat-${count.index}" }
+  depends_on    = [aws_internet_gateway.main]
 }
 
-resource "aws_elasticache_replication_group" "alba_redis" {
-  replication_group_id          = "alba-one-${var.environment}-redis"
-  description                   = "ALBA ONE (${var.environment}) Managed Redis (TLS + Auth)"
-  engine                        = "redis"
-  engine_version                = "7.1"
-  node_type                     = "cache.r6g.large" # TODO(owner): tune from measured load tests
-  num_cache_clusters            = var.environment == "production" ? 2 : 1
-  port                          = 6379
-  subnet_group_name             = aws_elasticache_subnet_group.redis_subnets.name
-  at_rest_encryption_enabled    = true
-  kms_key_id                    = aws_kms_key.alba_data_cmk.arn
-  transit_encryption_enabled    = true
-  transit_encryption_mode       = "required"
-  automatic_failover_enabled    = var.environment == "production"
-   multi_az_enabled             = var.environment == "production"
+resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.main.id
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.main.id
+  }
+  tags = { Name = "${local.name}-public" }
+}
+
+resource "aws_route_table_association" "public" {
+  count          = var.az_count
+  subnet_id      = aws_subnet.public[count.index].id
+  route_table_id = aws_route_table.public.id
+}
+
+resource "aws_route_table" "private" {
+  count  = var.az_count
+  vpc_id = aws_vpc.main.id
+  route {
+    cidr_block     = "0.0.0.0/0"
+    nat_gateway_id = aws_nat_gateway.main[var.single_nat_gateway ? 0 : count.index].id
+  }
+  tags = { Name = "${local.name}-private-${count.index}" }
+}
+
+resource "aws_route_table_association" "private" {
+  count          = var.az_count
+  subnet_id      = aws_subnet.private[count.index].id
+  route_table_id = aws_route_table.private[count.index].id
+}
+
+# Data subnets: local routes only (no internet egress for RDS/Redis).
+resource "aws_route_table" "data" {
+  vpc_id = aws_vpc.main.id
+  tags   = { Name = "${local.name}-data" }
+}
+
+resource "aws_route_table_association" "data" {
+  count          = var.az_count
+  subnet_id      = aws_subnet.data[count.index].id
+  route_table_id = aws_route_table.data.id
 }

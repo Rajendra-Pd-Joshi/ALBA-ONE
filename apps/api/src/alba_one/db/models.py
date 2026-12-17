@@ -20,7 +20,7 @@ decision_checkpoints):
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import (
@@ -51,7 +51,10 @@ class TenantORM(Base):
     isms_enforced: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
+        nullable=False,
     )
 
 
@@ -96,7 +99,11 @@ class DecisionORM(Base, TenantScopedMixin):
     evidence_loops_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     record_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
     )
 
 
@@ -455,7 +462,11 @@ class MCPDomainRecordORM(Base, TenantScopedMixin):
     payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     source: Mapped[str] = mapped_column(String(128), default="", nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
     )
 
 
@@ -508,7 +519,11 @@ class SpanORM(Base):
     captured_output_redacted: Mapped[str | None] = mapped_column(Text, nullable=True)
     attributes_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     started_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), index=True, nullable=False
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
+        index=True,
+        nullable=False,
     )
 
 
@@ -533,5 +548,8 @@ class DecisionRunMetricsORM(Base):
     cache_hit_ratio: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     budget_exhausted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     started_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
+        nullable=False,
     )

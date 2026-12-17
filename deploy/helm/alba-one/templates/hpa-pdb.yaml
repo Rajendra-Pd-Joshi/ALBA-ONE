@@ -1,0 +1,44 @@
+{{- $root := . }}
+{{- range $c := list "api" "web" }}
+{{- $v := index $root.Values $c }}
+{{- if and $v.hpa $v.hpa.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: alba-one-{{ $c }}-hpa
+  labels:
+    {{- include "alba-one.labels" $root | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: alba-one-{{ $c }}
+  minReplicas: {{ $v.hpa.minReplicas }}
+  maxReplicas: {{ $v.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $v.hpa.targetCPUUtilizationPercentage }}
+---
+{{- end }}
+{{- end }}
+{{- range $c := list "api" "web" "worker" }}
+{{- $v := index $root.Values $c }}
+{{- if and $v.pdb $v.pdb.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: alba-one-{{ $c }}-pdb
+  labels:
+    {{- include "alba-one.labels" $root | nindent 4 }}
+spec:
+  minAvailable: {{ $v.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: alba-one-{{ $c }}
+---
+{{- end }}
+{{- end }}

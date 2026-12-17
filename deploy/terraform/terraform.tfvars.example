@@ -1,0 +1,24 @@
+# Example inputs -- copy to terraform.tfvars (uncommitted) and edit.
+# TODO(owner): every value here is a placeholder decision for Step 12.
+environment = "staging"
+aws_region  = "ap-northeast-1"
+vpc_cidr    = "10.20.0.0/16" # must match Helm networkPolicy.vpcCidr
+az_count    = 2
+
+single_nat_gateway = true # staging cost saving; false for production
+
+kubernetes_version = "1.31" # TODO(owner): confirm at apply time
+# TODO(owner): office/VPN egress CIDR; never 0.0.0.0/0 in production.
+cluster_endpoint_public_access_cidrs = ["203.0.113.0/32"]
+
+node_instance_types = ["t3.large"] # TODO(owner): size from load test
+node_desired_size   = 2
+node_min_size       = 2
+node_max_size       = 4
+
+db_instance_class = "db.t4g.medium" # TODO(owner): tune from load test
+redis_node_type   = "cache.t4g.small"
+
+k8s_namespace = "alba-one-staging" # alba-one-prod for production
+
+# redis_auth_token: do NOT put here. Export TF_VAR_redis_auth_token instead.

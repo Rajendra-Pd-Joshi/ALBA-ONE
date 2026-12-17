@@ -1,19 +1,46 @@
 # ==============================================================================
-# ALBA ONE — ArgoCD GitOps Applications (`deploy/gitops/applications.yaml`)
-# - Staging auto-syncs on merge to `main` after CI + Eval gates pass.
-# - Production sync requires manual approval gate (`syncPolicy: {}`) after
-#   staging smoke tests and red-team safety checks pass.
+# ALBA ONE — ArgoCD GitOps (deploy/gitops/applications.yaml)
+# Step 11 packaging only: ArgoCD is not installed anywhere yet (Step 12 gate:
+# EKS vs demo host). Chart path deploy/helm/alba-one; namespaces match
+# deploy/security/mtls-and-pss.yaml and Terraform var.k8s_namespace.
+# Staging auto-syncs; production is manual-sync (approval gate).
+# TODO(owner): confirm repo URL/branch after first push; image-updater
+# annotations below are placeholders until Argo CD Image Updater is installed
+# and registry credentials exist.
 # ==============================================================================
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: alba-one
+  namespace: argocd
+spec:
+  description: ALBA ONE Decision OS
+  sourceRepos:
+    - https://github.com/Rajendra-Pd-Joshi/ALBA-ONE.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: alba-one-staging
+    - server: https://kubernetes.default.svc
+      namespace: alba-one-prod
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+---
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: alba-one-staging
   namespace: argocd
+  annotations:
+    # TODO(owner): enable once Image Updater + GHCR/ECR credentials exist.
+    # argocd-image-updater.argoproj.io/image-list: api=ghcr.io/rajendra-pd-joshi/alba-one-api,web=ghcr.io/rajendra-pd-joshi/alba-one-web
+    # argocd-image-updater.argoproj.io/api.helm.image-name: api.image.repository
+    # argocd-image-updater.argoproj.io/api.helm.image-tag: api.image.tag
 spec:
   project: alba-one
   source:
-    repoURL: https://github.com/albaconnect/alba-one.git
-    targetRevision: main
+    repoURL: https://github.com/Rajendra-Pd-Joshi/ALBA-ONE.git
+    targetRevision: main  # TODO(owner): confirm default branch after push
     path: deploy/helm/alba-one
     helm:
       valueFiles:
@@ -26,23 +53,42 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/audit: restricted
+        pod-security.kubernetes.io/warn: restricted
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: alba-one-production
   namespace: argocd
+  annotations:
+    # TODO(owner): image-updater placeholders as staging; production updates
+    # must land as reviewed git commits (digest pins), never auto-write-back.
+    # argocd-image-updater.argoproj.io/image-list: api=ghcr.io/rajendra-pd-joshi/alba-one-api
 spec:
   project: alba-one
   source:
-    repoURL: https://github.com/albaconnect/alba-one.git
-    targetRevision: main
+    repoURL: https://github.com/Rajendra-Pd-Joshi/ALBA-ONE.git
+    targetRevision: main  # TODO(owner): confirm default branch after push
     path: deploy/helm/alba-one
     helm:
       valueFiles:
         - values.yaml
+        - values-prod.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: alba-one-prod
-  # Manual approval gate in ArgoCD for production releases
-  syncPolicy: {}
+  # Manual sync = production approval gate. No automated block on purpose.
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/audit: restricted
+        pod-security.kubernetes.io/warn: restricted

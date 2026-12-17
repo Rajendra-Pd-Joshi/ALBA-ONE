@@ -8,6 +8,10 @@ kind: PrometheusRule
 metadata:
   name: alba-one-alerts
   namespace: alba-one-prod
+  labels:
+    app.kubernetes.io/part-of: alba-one
+    # TODO(owner): label/namespace must match the Prometheus operator's
+    # ruleSelector on the chosen target (Step 12).
 spec:
   groups:
     - name: alba-one-security-and-ops
@@ -19,7 +23,7 @@ spec:
             severity: critical
           annotations:
             summary: "OIDC JWKS refresh is failing; serving from stale cache or failing closed"
-            runbook_url: "https://github.com/albaconnect/alba-one/blob/main/deploy/runbooks/key-rotation.md"
+            runbook_url: "https://github.com/Rajendra-Pd-Joshi/ALBA-ONE/blob/main/deploy/runbooks/key-rotation.md"
 
         - alert: AlbaOneTenantMismatchSpike
           expr: sum(rate(alba_one_security_tenant_mismatch_total[5m])) > 0.1
@@ -36,7 +40,7 @@ spec:
             severity: critical
           annotations:
             summary: "Red-team harness observed 1 or more critical bypasses; block promotion & review containment"
-            runbook_url: "https://github.com/albaconnect/alba-one/blob/main/docs/RUNBOOK.md"
+            runbook_url: "https://github.com/Rajendra-Pd-Joshi/ALBA-ONE/blob/main/docs/RUNBOOK.md"
 
         - alert: AlbaOneRedTeamDeadMansSwitchStale
           expr: max(redteam_last_run_age_seconds) > 86400 or absent(redteam_last_run_age_seconds)
@@ -95,3 +99,38 @@ spec:
             severity: critical
           annotations:
             summary: "Tenant daily cost exceeded 95% of cap; Layer 7 ops budget will block"
+
+    - name: alba-one-availability
+      rules:
+        # Service names match Helm Services: alba-one-api / alba-one-web /
+        # alba-one-mcp-<server>. TODO(owner): confirm scrape job labels
+        # (job=~"alba-one-.*") once Prometheus ServiceMonitor/pod scraping is
+        # configured in Step 12; until then these may not fire.
+        - alert: AlbaOneApiDown
+          expr: absent(up{job="alba-one-api"}) or max(up{job="alba-one-api"}) == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "alba-one-api has no healthy scrape target"
+        - alert: AlbaOneWebDown
+          expr: absent(up{job="alba-one-web"}) or max(up{job="alba-one-web"}) == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "alba-one-web has no healthy scrape target"
+        - alert: AlbaOneMcpServerDown
+          expr: count(up{job=~"alba-one-mcp-.*"} == 0) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "One or more alba-one-mcp-* servers are down (check which job)"
+        - alert: AlbaOneMigrationJobFailed
+          expr: kube_job_status_failed{namespace=~"alba-one-.*", job_name=~"alba-one-migrate-.*"} > 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Alembic migration hook Job failed; rollout is blocked"

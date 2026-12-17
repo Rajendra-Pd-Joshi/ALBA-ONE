@@ -1,247 +1,958 @@
 # ==============================================================================
-# ALBA ONE — Local Production-Like Hardening & Network-Segmentation Test Compose
-# (`infra/docker-compose.prod-like.yml`)
+# ALBA ONE — production-LIKE Compose (infra/docker-compose.prod-like.yml)
+# Step 11 deployment packaging. NOT the chosen production target (Step 12
+# user gate: EKS vs single-VM/PaaS). This file proves the hardening shape
+# on one host: Caddy TLS edge, only proxy ports published, segmented
+# networks, read_only/cap_drop/no-new-privileges, resource limits.
 #
-# IMPORTANT NOTICE:
-# This file is **NOT a production deployment target**. Kubernetes (Helm + ArgoCD
-# under `deploy/helm` and `deploy/gitops`) paired with managed cloud services
-# (`deploy/terraform`) is the production deployment path.
-# This Compose file exists strictly to reproduce and verify production container
-# hardening (`read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`,
-# `pids_limit`, resource limits) and 4-tier network segmentation (`edge`, `app`,
-# `data`, `egress`) locally.
+# Secrets: copy ../.env.example to infra/.env.prod (git-ignored), fill REAL
+# values (live modes, OIDC, TLS database/redis URLs, strong passwords via
+# POSTGRES_PASSWORD/REDIS_PASSWORD in infra/.env for interpolation).
+# Dummy CHANGE_ME placeholders below exist only so `docker compose config`
+# parses; the API/worker startup checks FAIL CLOSED in staging/production
+# with placeholder/fake config — that refusal is intended, not a bug.
+# Core+domain MCP (13) start by default; external MCP (9) need
+# --profile external (or all). No demo seed (SEED_DEMO_*=false).
 # ==============================================================================
+name: alba-one-prod-like
 
-x-hardened-common: &hardened-common
-  read_only: true
-  cap_drop:
-    - ALL
-  security_opt:
-    - no-new-privileges:true
-  pids_limit: 128
+x-hardened: &hardened
   restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m,noexec,nosuid,nodev
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 256
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+x-prod-env: &prod-env
+  APP_ENV: "${APP_ENV:-production}"
+  MODEL_CONFIG_PATH: /app/config/models.yaml
+  # Override DATABASE_URL/REDIS_URL in infra/.env to point at managed
+  # TLS endpoints; defaults target the local containers and will be
+  # refused by staging/production startup checks (no TLS) until replaced.
+  DATABASE_URL: "${DATABASE_URL:-postgresql+psycopg://alba:CHANGE_ME@postgres:5432/alba_one}"
+  REDIS_URL: "${REDIS_URL:-redis://:CHANGE_ME@redis:6379/0}"
+  MCP_TRANSPORT_MODE: streamable_http
+  SEED_DEMO_DATA_ON_STARTUP: "false"
+
+x-app-build: &app-build
+  context: ..
+  dockerfile: apps/api/Dockerfile
+  args:
+    APP_VERSION: ${APP_VERSION:-1.0.0}
+    GIT_COMMIT: ${GIT_COMMIT:-unknown}
 
 services:
   proxy:
     image: caddy:2.8.4-alpine@sha256:666c7172b8869a4fb048f6e80bd20b4c14edefcf99bd671f37fc9fb522a0aa63
-    <<: *hardened-common
+    <<: *hardened
     ports:
-      - "8443:443"
-      - "8080:80"
+      - "${HTTPS_PORT:-8443}:443"
+      - "${HTTP_PORT:-8080}:80"
     volumes:
       - ../deploy/docker/Caddyfile:/etc/caddy/Caddyfile:ro
-    tmpfs:
-      - /tmp:size=32m,noexec,nosuid,nodev
-      - /data:size=32m,noexec,nosuid,nodev
-      - /config:size=16m,noexec,nosuid,nodev
-    networks:
-      - edge
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge]
     depends_on:
-      - web
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 443"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
     deploy:
       resources:
-        # TODO(owner): tune from measured load tests
-        limits:
-          cpus: "0.50"
-          memory: 256M
-        reservations:
-          cpus: "0.10"
-          memory: 64M
+        limits: { cpus: "0.50", memory: 256M }
+        reservations: { cpus: "0.10", memory: 64M }
 
   web:
+    image: alba-one-web:${ALBA_IMAGE_TAG:-local}
     build:
       context: ..
       dockerfile: apps/web/Dockerfile
-    <<: *hardened-common
-    environment:
-      APP_ENV: staging
-      NODE_ENV: production
-      NEXT_PUBLIC_USE_MOCKS: "false"
-      FASTAPI_INTERNAL_URL: http://api:8000
+      args:
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    <<: *hardened
     tmpfs:
       - /tmp:size=64m,noexec,nosuid,nodev
       - /app/.next/cache:size=128m,noexec,nosuid,nodev
-    networks:
-      - edge
-      - app
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      APP_ENV: "${APP_ENV:-production}"
+      NODE_ENV: production
+      NEXT_PUBLIC_USE_MOCKS: "false"
+      FASTAPI_INTERNAL_URL: http://api:8000
+      WEB_BASE_URL: "${WEB_BASE_URL:-https://localhost:8443}"
+    networks: [edge, app]
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ja').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
     deploy:
       resources:
-        # TODO(owner): tune from measured load tests
-        limits:
-          cpus: "1.00"
-          memory: 512M
-        reservations:
-          cpus: "0.25"
-          memory: 256M
+        limits: { cpus: "1.00", memory: 512M }
+        reservations: { cpus: "0.25", memory: 256M }
 
   api:
+    image: alba-one-api:${ALBA_IMAGE_TAG:-local}
     build:
-      context: ..
-      dockerfile: apps/api/Dockerfile
+      <<: *app-build
       target: api
-    <<: *hardened-common
+    <<: *hardened
     env_file:
-      - ${PROD_LIKE_ENV_FILE:-.env.prod-like}
-    tmpfs:
-      - /tmp:size=64m,noexec,nosuid,nodev
-    networks:
-      - edge
-      - app
-      - data
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_KNOWLEDGE_BASE_HOST: "mcp-knowledge_base"
+      MCP_SQL_READONLY_HOST: "mcp-sql_readonly"
+      MCP_DEPARTMENTS_HOST: "mcp-departments"
+      MCP_APPROVALS_HOST: "mcp-approvals"
+      MCP_EXPERIMENT_TRACKING_HOST: "mcp-experiment_tracking"
+      MCP_BENCHMARK_REGISTRY_HOST: "mcp-benchmark_registry"
+      MCP_DECISION_HISTORY_HOST: "mcp-decision_history"
+      MCP_MEMORY_HOST: "mcp-memory"
+      MCP_DELIVERY_PLANNING_HOST: "mcp-delivery_planning"
+      MCP_STAFFING_HOST: "mcp-staffing"
+      MCP_VESSEL_ALLOCATION_HOST: "mcp-vessel_allocation"
+      MCP_DOCUMENT_EXTRACTION_HOST: "mcp-document_extraction"
+      MCP_DEPLOYMENT_STATUS_HOST: "mcp-deployment_status"
+      MCP_WEB_SEARCH_HOST: "mcp-web_search"
+      MCP_NEWS_SEARCH_HOST: "mcp-news_search"
+      MCP_COMPETITOR_INTEL_HOST: "mcp-competitor_intel"
+      MCP_MODEL_BENCHMARKS_HOST: "mcp-model_benchmarks"
+      MCP_PAPERS_HOST: "mcp-papers"
+      MCP_GITHUB_RELEASES_HOST: "mcp-github_releases"
+      MCP_MARKET_DATA_HOST: "mcp-market_data"
+      MCP_WEATHER_MARINE_HOST: "mcp-weather_marine"
+      MCP_REGULATORY_JP_HOST: "mcp-regulatory_jp"
+    networks: [app, data]
     depends_on:
-      - postgres
-      - redis
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/opt/venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
     deploy:
       resources:
-        # TODO(owner): tune from measured load tests
-        limits:
-          cpus: "1.50"
-          memory: 1024M
-        reservations:
-          cpus: "0.50"
-          memory: 512M
+        limits: { cpus: "1.50", memory: 1024M }
+        reservations: { cpus: "0.50", memory: 512M }
 
   worker:
+    image: alba-one-worker:${ALBA_IMAGE_TAG:-local}
     build:
-      context: ..
-      dockerfile: apps/api/Dockerfile
+      <<: *app-build
       target: worker
-    <<: *hardened-common
+    <<: *hardened
     env_file:
-      - ${PROD_LIKE_ENV_FILE:-.env.prod-like}
-    tmpfs:
-      - /tmp:size=64m,noexec,nosuid,nodev
-    networks:
-      - app
-      - data
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+    networks: [app, data]
     depends_on:
-      - postgres
-      - redis
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/opt/venv/bin/python", "-c", "import os,time,pathlib,sys; p=pathlib.Path(os.getenv('WORKER_HEARTBEAT_FILE','/tmp/alba-worker-heartbeat')); sys.exit(0 if p.exists() and time.time()-p.stat().st_mtime < 90 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     deploy:
       resources:
-        # TODO(owner): tune from measured load tests
-        limits:
-          cpus: "1.00"
-          memory: 512M
-        reservations:
-          cpus: "0.25"
-          memory: 256M
+        limits: { cpus: "1.00", memory: 512M }
+        reservations: { cpus: "0.25", memory: 256M }
 
-  mcp-knowledge-base:
+  migrate:
+    image: alba-one-worker:${ALBA_IMAGE_TAG:-local}
+    build:
+      <<: *app-build
+      target: worker
+    <<: *hardened
+    restart: "no"
+    command: ["--init-db"]
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      SEED_DEMO_DATA: "false"
+      SEED_DEMO_SQL: "false"
+    networks: [data]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits: { cpus: "1.00", memory: 512M }
+        reservations: { cpus: "0.25", memory: 256M }
+
+  # Official postgres/redis entrypoints start as root and drop privileges,
+  # so cap_drop ALL is narrowed with the minimal cap_add set they need.
+  postgres:
+    image: pgvector/pgvector:pg16@sha256:8bd8b237a5b93cd5910b09b4e5a2c61cb261bc1268b38282b95163cb556b5d8b
+    <<: *hardened
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+      - /var/run/postgresql:size=16m,noexec,nosuid,nodev
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-alba}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
+      POSTGRES_DB: ${POSTGRES_DB:-alba_one}
+      TZ: Asia/Tokyo
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-alba} -d $${POSTGRES_DB:-alba_one}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    deploy:
+      resources:
+        limits: { cpus: "1.00", memory: 1024M }
+        reservations: { cpus: "0.25", memory: 256M }
+
+  redis:
+    image: redis:7.4.1-alpine@sha256:c5b6e84b1d5a60b67e6d1efdf44b4aa9727481362709876d56f3cb4e5e4f58f4
+    <<: *hardened
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-CHANGE_ME}
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-CHANGE_ME}"]
+    volumes:
+      - redis_data:/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD:-CHANGE_ME}\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    deploy:
+      resources:
+        limits: { cpus: "0.50", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+
+  # --- MCP servers (generated from registry.yaml; core+domain default,
+  # --- external behind profile) ---
+  mcp-knowledge_base:
+    <<: *hardened
+    image: alba-one-mcp-knowledge-base:${ALBA_IMAGE_TAG:-local}
     build:
       context: ..
       dockerfile: apps/api/Dockerfile.mcp
       args:
         MCP_SERVER: knowledge_base
         MCP_EXTRA: mcp-knowledge-base
-    <<: *hardened-common
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
     env_file:
-      - ${PROD_LIKE_ENV_FILE:-.env.prod-like}
-    tmpfs:
-      - /tmp:size=64m,noexec,nosuid,nodev
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "knowledge_base"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8101"
     networks:
       - app
       - data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     deploy:
       resources:
-        # TODO(owner): tune from measured load tests
-        limits:
-          cpus: "0.75"
-          memory: 512M
-        reservations:
-          cpus: "0.20"
-          memory: 192M
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
 
-  mcp-web-search:
+  mcp-sql_readonly:
+    <<: *hardened
+    image: alba-one-mcp-sql-readonly:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: sql_readonly
+        MCP_EXTRA: mcp-sql-readonly
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "sql_readonly"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8102"
+    networks:
+      - app
+      - data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+
+  mcp-departments:
+    <<: *hardened
+    image: alba-one-mcp-departments:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: departments
+        MCP_EXTRA: mcp-departments
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "departments"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8103"
+    networks:
+      - app
+      - data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+
+  mcp-approvals:
+    <<: *hardened
+    image: alba-one-mcp-approvals:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: approvals
+        MCP_EXTRA: mcp-approvals
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "approvals"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8104"
+    networks:
+      - app
+      - data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+
+  mcp-experiment_tracking:
+    <<: *hardened
+    image: alba-one-mcp-experiment-tracking:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: experiment_tracking
+        MCP_EXTRA: mcp-experiment-tracking
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "experiment_tracking"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8105"
+    networks:
+      - app
+      - data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+
+  mcp-benchmark_registry:
+    <<: *hardened
+    image: alba-one-mcp-benchmark-registry:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: benchmark_registry
+        MCP_EXTRA: mcp-benchmark-registry
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "benchmark_registry"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8106"
+    networks:
+      - app
+      - data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+
+  mcp-decision_history:
+    <<: *hardened
+    image: alba-one-mcp-decision-history:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: decision_history
+        MCP_EXTRA: mcp-decision-history
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "decision_history"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8107"
+    networks:
+      - app
+      - data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+
+  mcp-memory:
+    <<: *hardened
+    image: alba-one-mcp-memory:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: memory
+        MCP_EXTRA: mcp-memory
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "memory"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8108"
+    networks:
+      - app
+      - data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+
+  mcp-delivery_planning:
+    <<: *hardened
+    image: alba-one-mcp-delivery-planning:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: delivery_planning
+        MCP_EXTRA: mcp-delivery-planning
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "delivery_planning"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8109"
+    networks:
+      - app
+      - data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+
+  mcp-staffing:
+    <<: *hardened
+    image: alba-one-mcp-staffing:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: staffing
+        MCP_EXTRA: mcp-staffing
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "staffing"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8110"
+    networks:
+      - app
+      - data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+
+  mcp-vessel_allocation:
+    <<: *hardened
+    image: alba-one-mcp-vessel-allocation:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: vessel_allocation
+        MCP_EXTRA: mcp-vessel-allocation
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "vessel_allocation"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8111"
+    networks:
+      - app
+      - data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+
+  mcp-document_extraction:
+    <<: *hardened
+    image: alba-one-mcp-document-extraction:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: document_extraction
+        MCP_EXTRA: mcp-document-extraction
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "document_extraction"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8112"
+    networks:
+      - app
+      - data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+
+  mcp-deployment_status:
+    <<: *hardened
+    image: alba-one-mcp-deployment-status:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: deployment_status
+        MCP_EXTRA: mcp-deployment-status
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "deployment_status"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8113"
+    networks:
+      - app
+      - data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+
+  mcp-web_search:
+    <<: *hardened
+    image: alba-one-mcp-web-search:${ALBA_IMAGE_TAG:-local}
     build:
       context: ..
       dockerfile: apps/api/Dockerfile.mcp
       args:
         MCP_SERVER: web_search
         MCP_EXTRA: mcp-web-search
-    <<: *hardened-common
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
     env_file:
-      - ${PROD_LIKE_ENV_FILE:-.env.prod-like}
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
     environment:
-      HTTPS_PROXY: http://egress-proxy:3128
-    tmpfs:
-      - /tmp:size=64m,noexec,nosuid,nodev
+      <<: *prod-env
+      MCP_SERVER: "web_search"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8114"
     networks:
       - app
       - egress
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     deploy:
       resources:
-        # TODO(owner): tune from measured load tests
-        limits:
-          cpus: "0.50"
-          memory: 384M
-        reservations:
-          cpus: "0.10"
-          memory: 128M
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+    profiles: ["external", "all"]
 
-  egress-proxy:
-    image: ubuntu/squid:5.2-22.04_beta@sha256:9ee149fc077c1f99a1e3883f22b44451fb99ff908fb73d55847e9fc5d0f26b45
-    <<: *hardened-common
-    tmpfs:
-      - /tmp:size=32m,noexec,nosuid,nodev
-      - /var/spool/squid:size=64m,noexec,nosuid,nodev
-      - /var/log/squid:size=32m,noexec,nosuid,nodev
-      - /run:size=16m,noexec,nosuid,nodev
-    networks:
-      - egress
-    deploy:
-      resources:
-        # TODO(owner): tune from measured load tests
-        limits:
-          cpus: "0.50"
-          memory: 256M
-        reservations:
-          cpus: "0.10"
-          memory: 64M
-
-  # Databases publish NO host ports and attach ONLY to the internal `data` network
-  postgres:
-    image: pgvector/pgvector:pg16@sha256:8bd8b237a5b93cd5910b09b4e5a2c61cb261bc1268b38282b95163cb556b5d8b
-    <<: *hardened-common
+  mcp-news_search:
+    <<: *hardened
+    image: alba-one-mcp-news-search:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: news_search
+        MCP_EXTRA: mcp-news-search
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
     environment:
-      POSTGRES_USER: alba
-      POSTGRES_DB: alba_one
-      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
-    tmpfs:
-      - /tmp:size=64m,noexec,nosuid,nodev
-      - /var/run/postgresql:size=16m,noexec,nosuid,nodev
-      - /var/lib/postgresql/data:size=512m,noexec,nosuid,nodev
+      <<: *prod-env
+      MCP_SERVER: "news_search"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8115"
     networks:
-      - data
+      - app
+      - egress
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     deploy:
       resources:
-        # TODO(owner): tune from measured load tests
-        limits:
-          cpus: "1.00"
-          memory: 1024M
-        reservations:
-          cpus: "0.25"
-          memory: 256M
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+    profiles: ["external", "all"]
 
-  redis:
-    image: redis:7.4.1-alpine@sha256:c5b6e84b1d5a60b67e6d1efdf44b4aa9727481362709876d56f3cb4e5e4f58f4
-    <<: *hardened-common
-    tmpfs:
-      - /tmp:size=32m,noexec,nosuid,nodev
-      - /data:size=128m,noexec,nosuid,nodev
+  mcp-competitor_intel:
+    <<: *hardened
+    image: alba-one-mcp-competitor-intel:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: competitor_intel
+        MCP_EXTRA: mcp-competitor-intel
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "competitor_intel"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8116"
     networks:
-      - data
+      - app
+      - egress
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     deploy:
       resources:
-        # TODO(owner): tune from measured load tests
-        limits:
-          cpus: "0.50"
-          memory: 512M
-        reservations:
-          cpus: "0.10"
-          memory: 128M
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+    profiles: ["external", "all"]
+
+  mcp-model_benchmarks:
+    <<: *hardened
+    image: alba-one-mcp-model-benchmarks:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: model_benchmarks
+        MCP_EXTRA: mcp-model-benchmarks
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "model_benchmarks"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8117"
+    networks:
+      - app
+      - egress
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+    profiles: ["external", "all"]
+
+  mcp-papers:
+    <<: *hardened
+    image: alba-one-mcp-papers:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: papers
+        MCP_EXTRA: mcp-papers
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "papers"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8118"
+    networks:
+      - app
+      - egress
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+    profiles: ["external", "all"]
+
+  mcp-github_releases:
+    <<: *hardened
+    image: alba-one-mcp-github-releases:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: github_releases
+        MCP_EXTRA: mcp-github-releases
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "github_releases"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8119"
+    networks:
+      - app
+      - egress
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+    profiles: ["external", "all"]
+
+  mcp-market_data:
+    <<: *hardened
+    image: alba-one-mcp-market-data:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: market_data
+        MCP_EXTRA: mcp-market-data
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "market_data"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8120"
+    networks:
+      - app
+      - egress
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+    profiles: ["external", "all"]
+
+  mcp-weather_marine:
+    <<: *hardened
+    image: alba-one-mcp-weather-marine:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: weather_marine
+        MCP_EXTRA: mcp-weather-marine
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "weather_marine"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8121"
+    networks:
+      - app
+      - egress
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+    profiles: ["external", "all"]
+
+  mcp-regulatory_jp:
+    <<: *hardened
+    image: alba-one-mcp-regulatory-jp:${ALBA_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile.mcp
+      args:
+        MCP_SERVER: regulatory_jp
+        MCP_EXTRA: mcp-regulatory-jp
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    env_file:
+      - path: ${ALBA_PROD_ENV_FILE:-.env.prod}
+        required: false
+    environment:
+      <<: *prod-env
+      MCP_SERVER: "regulatory_jp"
+      MCP_TRANSPORT: "streamable-http"
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8122"
+    networks:
+      - app
+      - egress
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+    profiles: ["external", "all"]
 
 networks:
   edge:
@@ -252,5 +963,13 @@ networks:
   data:
     driver: bridge
     internal: true
+  # External MCP servers only; put an egress proxy/allowlist here at
+  # deployment-target selection time (Step 12).
   egress:
     driver: bridge
+
+volumes:
+  pg_data:
+  redis_data:
+  caddy_data:
+  caddy_config:

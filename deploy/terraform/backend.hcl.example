@@ -1,0 +1,9 @@
+# TODO(owner): copy to backend.hcl (uncommitted), fill real values, then
+#   terraform init -backend-config=backend.hcl
+# The state bucket + DynamoDB lock table must be created once, out of band,
+# before first init (chicken-and-egg; see README.md apply order).
+bucket         = "TODO(owner)-alba-one-tfstate-example-invalid"
+key            = "alba-one/terraform.tfstate"
+region         = "ap-northeast-1"
+dynamodb_table = "TODO(owner)-alba-one-tflock"
+encrypt        = true

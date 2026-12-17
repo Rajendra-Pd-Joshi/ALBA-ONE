@@ -1,22 +1,31 @@
 # ==============================================================================
-# ALBA ONE — Production Helm Values (`deploy/helm/alba-one/values.yaml`)
-# - Production uses managed RDS PostgreSQL (`pgvector`) and ElastiCache Redis
-#   provisioned via `deploy/terraform` (`devInClusterStores.enabled: false`).
-# - Every pod enforces `runAsNonRoot: true`, `runAsUser: 10001`,
-#   `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`,
-#   `capabilities.drop: [ALL]`, and `seccompProfile.type: RuntimeDefault`.
-# - Secret rotation triggers zero-downtime rolling restarts via
-#   `reloader.stakater.com/auto: "true"` + checksum annotations.
+# ALBA ONE — Helm base values (deploy/helm/alba-one/values.yaml)
+# Step 11 packaging only: nothing here has been deployed. The deployment
+# target (AWS EKS vs a simpler demo host) is the Step 12 user gate; both paths
+# are documented in deploy/helm/README.md. No cloud spend is implied by this
+# file. Environment overlays: values-dev.yaml / values-staging.yaml /
+# values-prod.yaml. Every TODO(owner) / example.invalid value MUST be replaced
+# by the owner before a real install.
 # ==============================================================================
 global:
   appEnv: production
-  imageRegistry: 123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/alba-one
+  # Default registry: GHCR under the owner's account. For the EKS path set
+  # this to the ECR registry output by deploy/terraform (ecr_registry_url),
+  # e.g. TODO(owner): 123456789012.dkr.ecr.ap-northeast-1.amazonaws.com
+  imageRegistry: ghcr.io/rajendra-pd-joshi
   imagePullPolicy: IfNotPresent
-  reloaderEnabled: true
+  imagePullSecrets: []  # e.g. [{name: ghcr-pull-secret}] for private images
+  reloaderEnabled: false  # set true only if Stakater Reloader is installed
 
-devInClusterStores:
-  # Strictly disabled in production/staging; only enabled in values-dev.yaml for local kind
-  enabled: false
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  # TODO(owner): on EKS set per-component IRSA role ARNs from Terraform outputs
+  # (irsa_role_arns) via api/worker/mcp.serviceAccountAnnotations below.
+  annotations: {}
+  automountServiceAccountToken: false
 
 podSecurityContext:
   runAsNonRoot: true
@@ -33,76 +42,319 @@ containerSecurityContext:
     drop:
       - ALL
 
-api:
-  replicaCount: 3
-  image:
-    repository: api
-    tag: "1.0.0"
-  # TODO(owner): tune from measured load tests
-  resources:
-    requests:
-      cpu: "500m"
-      memory: "512Mi"
-    limits:
-      cpu: "1500m"
-      memory: "1024Mi"
-  hpa:
-    enabled: true
-    minReplicas: 3
-    maxReplicas: 12
-    targetCPUUtilizationPercentage: 70
-  pdb:
-    minAvailable: 2
+# Non-secret environment for api/worker/mcp (ConfigMap alba-one-config).
+# Keys mirror .env.example; secret keys live in the Secret/ExternalSecret.
+# MCP_<NAME>_HOST/_PORT are injected into the api deployment by template from
+# mcp.servers below (service DNS + registry port) -- do not duplicate here.
+config:
+  APP_ENV: production
+  DEFAULT_LANGUAGE: ja
+  LOG_LEVEL: INFO
+  MCP_TRANSPORT_MODE: streamable_http
+  MCP_EXTERNAL_MODE: live
+  LLM_MODE: live
+  EMBEDDING_MODE: live
+  VECTOR_STORE_MODE: pgvector
+  RERANK_MODE: live
+  AUTH_STUB_ENABLED: "false"
+  # TODO(owner): real OIDC issuer/audience/JWKS from the chosen IdP (Step 12).
+  OIDC_ISSUER: "https://idp.example.invalid"
+  OIDC_AUDIENCE: "alba-one"
+  OIDC_JWKS_URL: "https://idp.example.invalid/.well-known/jwks.json"
+  CORS_ALLOWED_ORIGINS: "https://alba-one.example.invalid"
+  AWS_REGION: ap-northeast-1
+  # TODO(owner): Bedrock guardrail id/version, or switch BEDROCK_MODE off.
+  BEDROCK_MODE: live
+  BEDROCK_GUARDRAIL_ID: "TODO(owner)"
+  BEDROCK_GUARDRAIL_VERSION: "TODO(owner)"
+  OTEL_SERVICE_NAME: alba-one-api
+  # TODO(owner): collector endpoint, e.g. http://otel-collector.monitoring:4318
+  OTEL_EXPORTER_OTLP_ENDPOINT: ""
 
-worker:
+# Secrets: exactly one of these paths should be active per environment.
+#  1. externalSecret.enabled=true (EKS path): External Secrets Operator syncs
+#     from AWS Secrets Manager into Secret <existingSecret>.
+#  2. createSecret=true (demo/dev only): chart renders a Secret from
+#     secrets.data below. WARNING: values end up in Helm release history and
+#     in git if committed -- never put real production secrets here.
+#  3. Neither: owner pre-creates Secret <existingSecret> out of band
+#     (kubectl / sealed-secrets / demo-host secret store).
+secrets:
+  createSecret: false
+  existingSecret: alba-one-secrets
+  # Placeholder keys only; real values are owner-supplied at install time.
+  data:
+    DATABASE_URL: "postgresql+psycopg://TODO(owner)@db.example.invalid:5432/alba_one?sslmode=require"
+    REDIS_URL: "rediss://redis.example.invalid:6379/0"
+    MCP_BEARER_TOKEN: "CHANGE_ME_TODO(owner)"
+    INTERNAL_S2S_CURRENT_SECRET: "CHANGE_ME_TODO(owner)"
+    INTERNAL_S2S_PREVIOUS_SECRET: "CHANGE_ME_TODO(owner)"
+    GATEWAY_API_KEY: "CHANGE_ME_TODO(owner)"
+    OPENAI_API_KEY: "CHANGE_ME_TODO(owner)"
+    PINECONE_API_KEY: "CHANGE_ME_TODO(owner)"
+    COHERE_API_KEY: "CHANGE_ME_TODO(owner)"
+    LANGSMITH_API_KEY: "CHANGE_ME_TODO(owner)"
+  externalSecret:
+    enabled: false
+    refreshInterval: 5m
+    secretStoreRef:
+      name: aws-secretsmanager  # TODO(owner): ClusterSecretStore created in Step 12
+      kind: ClusterSecretStore
+    # Remote keys in AWS Secrets Manager (see deploy/terraform secrets):
+    #   <remoteKeyPrefix>/providers, <remoteKeyPrefix>/s2s, <remoteKeyPrefix>/app
+    remoteKeyPrefix: "alba-one/production"  # TODO(owner): per-environment prefix
+
+api:
   replicaCount: 2
   image:
-    repository: worker
-    tag: "1.0.0"
-  # TODO(owner): tune from measured load tests
-  resources:
-    requests:
-      cpu: "250m"
-      memory: "256Mi"
-    limits:
-      cpu: "1000m"
-      memory: "512Mi"
-  pdb:
-    minAvailable: 1
+    repository: alba-one-api
+    tag: "1.0.0"  # TODO(owner): pin by digest in prod (Step 12 CD)
+  port: 8000
+  serviceAccountAnnotations: {}
+  resources:  # TODO(owner): tune from measured load tests
+    requests: {cpu: "500m", memory: "512Mi"}
+    limits: {cpu: "1500m", memory: "1Gi"}
+  hpa: {enabled: true, minReplicas: 2, maxReplicas: 6, targetCPUUtilizationPercentage: 70}
+  pdb: {enabled: true, minAvailable: 1}
+
+worker:
+  replicaCount: 1
+  image:
+    repository: alba-one-worker
+    tag: "1.0.0"  # TODO(owner): pin by digest in prod (Step 12 CD)
+  serviceAccountAnnotations: {}
+  resources:  # TODO(owner): tune from measured load tests
+    requests: {cpu: "250m", memory: "256Mi"}
+    limits: {cpu: "1000m", memory: "512Mi"}
+  pdb: {enabled: true, minAvailable: 1}
 
 web:
-  replicaCount: 3
+  replicaCount: 2
   image:
-    repository: web
-    tag: "1.0.0"
-  # TODO(owner): tune from measured load tests
-  resources:
-    requests:
-      cpu: "250m"
-      memory: "256Mi"
-    limits:
-      cpu: "1000m"
-      memory: "512Mi"
-  hpa:
-    enabled: true
-    minReplicas: 3
-    maxReplicas: 10
-    targetCPUUtilizationPercentage: 70
-  pdb:
-    minAvailable: 2
+    repository: alba-one-web
+    tag: "1.0.0"  # TODO(owner): pin by digest in prod (Step 12 CD)
+  port: 3000
+  serviceAccountAnnotations: {}
+  resources:  # TODO(owner): tune from measured load tests
+    requests: {cpu: "250m", memory: "256Mi"}
+    limits: {cpu: "1000m", memory: "512Mi"}
+  hpa: {enabled: true, minReplicas: 2, maxReplicas: 6, targetCPUUtilizationPercentage: 70}
+  pdb: {enabled: true, minAvailable: 1}
 
-egressGateway:
+# 22 MCP servers, one Deployment+Service each. Container port is always 8100
+# (apps/api/Dockerfile.mcp); the Service port is the registry port so the api
+# MCP_<NAME>_PORT env matches registry.yaml exactly.
+mcp:
   enabled: true
-  allowedDomains:
-    - "api.portkey.ai"
-    - "api.openai.com"
-    - "api.cohere.com"
-    - "api.tavily.com"
-    - "api.search.brave.com"
-    - "api.firecrawl.dev"
-    - "api.smith.langchain.com"
+  replicaCount: 1
+  image:
+    tag: "1.0.0"  # TODO(owner): pin by digest in prod (Step 12 CD)
+  serviceAccountAnnotations: {}
+  resources:  # TODO(owner): tune per server from measured load
+    requests: {cpu: "100m", memory: "128Mi"}
+    limits: {cpu: "500m", memory: "512Mi"}
+  pdb: {enabled: false, minAvailable: 1}
+  servers:
+    # BEGIN GENERATED MCP SERVERS (ci/scripts/generate_helm_mcp.py) -- do not edit
+    - name: knowledge_base
+      dnsName: alba-one-mcp-knowledge-base
+      class: read
+      profile: core
+      port: 8101
+      extra: mcp-knowledge-base
+      repository: alba-one-mcp-knowledge-base
+    - name: sql_readonly
+      dnsName: alba-one-mcp-sql-readonly
+      class: read
+      profile: core
+      port: 8102
+      extra: mcp-sql-readonly
+      repository: alba-one-mcp-sql-readonly
+    - name: departments
+      dnsName: alba-one-mcp-departments
+      class: read
+      profile: core
+      port: 8103
+      extra: mcp-departments
+      repository: alba-one-mcp-departments
+    - name: approvals
+      dnsName: alba-one-mcp-approvals
+      class: write
+      profile: domain
+      port: 8104
+      extra: mcp-approvals
+      repository: alba-one-mcp-approvals
+    - name: experiment_tracking
+      dnsName: alba-one-mcp-experiment-tracking
+      class: read
+      profile: domain
+      port: 8105
+      extra: mcp-experiment-tracking
+      repository: alba-one-mcp-experiment-tracking
+    - name: benchmark_registry
+      dnsName: alba-one-mcp-benchmark-registry
+      class: read
+      profile: domain
+      port: 8106
+      extra: mcp-benchmark-registry
+      repository: alba-one-mcp-benchmark-registry
+    - name: decision_history
+      dnsName: alba-one-mcp-decision-history
+      class: read
+      profile: core
+      port: 8107
+      extra: mcp-decision-history
+      repository: alba-one-mcp-decision-history
+    - name: memory
+      dnsName: alba-one-mcp-memory
+      class: write
+      profile: core
+      port: 8108
+      extra: mcp-memory
+      repository: alba-one-mcp-memory
+    - name: delivery_planning
+      dnsName: alba-one-mcp-delivery-planning
+      class: read
+      profile: domain
+      port: 8109
+      extra: mcp-delivery-planning
+      repository: alba-one-mcp-delivery-planning
+    - name: staffing
+      dnsName: alba-one-mcp-staffing
+      class: read
+      profile: domain
+      port: 8110
+      extra: mcp-staffing
+      repository: alba-one-mcp-staffing
+    - name: vessel_allocation
+      dnsName: alba-one-mcp-vessel-allocation
+      class: read
+      profile: domain
+      port: 8111
+      extra: mcp-vessel-allocation
+      repository: alba-one-mcp-vessel-allocation
+    - name: document_extraction
+      dnsName: alba-one-mcp-document-extraction
+      class: read
+      profile: domain
+      port: 8112
+      extra: mcp-document-extraction
+      repository: alba-one-mcp-document-extraction
+    - name: deployment_status
+      dnsName: alba-one-mcp-deployment-status
+      class: read
+      profile: domain
+      port: 8113
+      extra: mcp-deployment-status
+      repository: alba-one-mcp-deployment-status
+    - name: web_search
+      dnsName: alba-one-mcp-web-search
+      class: external
+      profile: external
+      port: 8114
+      extra: mcp-web-search
+      repository: alba-one-mcp-web-search
+    - name: news_search
+      dnsName: alba-one-mcp-news-search
+      class: external
+      profile: external
+      port: 8115
+      extra: mcp-news-search
+      repository: alba-one-mcp-news-search
+    - name: competitor_intel
+      dnsName: alba-one-mcp-competitor-intel
+      class: external
+      profile: external
+      port: 8116
+      extra: mcp-competitor-intel
+      repository: alba-one-mcp-competitor-intel
+    - name: model_benchmarks
+      dnsName: alba-one-mcp-model-benchmarks
+      class: external
+      profile: external
+      port: 8117
+      extra: mcp-model-benchmarks
+      repository: alba-one-mcp-model-benchmarks
+    - name: papers
+      dnsName: alba-one-mcp-papers
+      class: external
+      profile: external
+      port: 8118
+      extra: mcp-papers
+      repository: alba-one-mcp-papers
+    - name: github_releases
+      dnsName: alba-one-mcp-github-releases
+      class: external
+      profile: external
+      port: 8119
+      extra: mcp-github-releases
+      repository: alba-one-mcp-github-releases
+    - name: market_data
+      dnsName: alba-one-mcp-market-data
+      class: external
+      profile: external
+      port: 8120
+      extra: mcp-market-data
+      repository: alba-one-mcp-market-data
+    - name: weather_marine
+      dnsName: alba-one-mcp-weather-marine
+      class: external
+      profile: external
+      port: 8121
+      extra: mcp-weather-marine
+      repository: alba-one-mcp-weather-marine
+    - name: regulatory_jp
+      dnsName: alba-one-mcp-regulatory-jp
+      class: external
+      profile: external
+      port: 8122
+      extra: mcp-regulatory-jp
+      repository: alba-one-mcp-regulatory-jp
+    # END GENERATED MCP SERVERS
+
+# Alembic migration as a Helm pre-install/pre-upgrade hook Job using the api
+# image (alembic/ is copied into it at /app/apps/api/alembic).
+migration:
+  enabled: true
+  backoffLimit: 2
+  # TODO(owner): verify against the built api image in Step 12 (unverified:
+  # no image was built for Step 11 packaging).
+  command: ["/opt/venv/bin/alembic", "-c", "/app/apps/api/alembic.ini", "upgrade", "head"]
+  resources:
+    requests: {cpu: "250m", memory: "256Mi"}
+    limits: {cpu: "1000m", memory: "512Mi"}
 
 ingress:
   enabled: true
-  host: alba-one.albaconnect.co.jp
-  tlsSecretName: alba-one-edge-tls
+  className: nginx  # TODO(owner): confirm ingress controller on chosen target
+  host: alba-one.example.invalid  # TODO(owner): real hostname (Step 12)
+  tlsSecretName: alba-one-edge-tls  # TODO(owner): cert-manager or pre-created
+  annotations: {}
+
+networkPolicy:
+  enabled: true
+  # TODO(owner): VPC CIDR from Terraform output vpc_cidr (EKS path) so api/
+  # worker/core+domain MCP pods can reach RDS 5432 / ElastiCache 6379.
+  vpcCidr: "10.20.0.0/16"
+  ingressNamespace: ingress-nginx  # TODO(owner): namespace of ingress pods
+  # External-class MCP servers need outbound HTTPS. With no egress-gateway
+  # image in the repo, default is direct 443 egress; set egressGateway.enabled
+  # once a gateway deployment exists (TODO(owner), Step 12 hardening).
+  egressGateway:
+    enabled: false
+    port: 3128
+  allowedEgressDomains:  # documentation only; enforced by gateway if enabled
+    - api.portkey.ai
+    - api.openai.com
+    - api.cohere.com
+    - api.tavily.com
+    - api.search.brave.com
+    - api.firecrawl.dev
+    - api.smith.langchain.com
+
+devInClusterStores:
+  # Local kind/demo only. Production/staging use managed RDS + ElastiCache
+  # (EKS path) or the compose stack (demo-host path). Never enable in prod.
+  enabled: false
+  postgresImage: pgvector/pgvector:pg16
+  redisImage: redis:7.4-alpine

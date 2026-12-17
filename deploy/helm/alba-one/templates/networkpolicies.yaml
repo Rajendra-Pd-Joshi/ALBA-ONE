@@ -1,117 +1,178 @@
-# ==============================================================================
-# ALBA ONE — Default-Deny & Explicit-Allow Kubernetes NetworkPolicies
-# (`deploy/helm/alba-one/templates/networkpolicies.yaml`)
-# ==============================================================================
+{{- if .Values.networkPolicy.enabled }}
+# Default-deny + explicit allows. Registry MCP service ports are 8101-8122
+# (endPort, networking.k8s.io/v1 GA since k8s 1.25); container port is 8100
+# but NetworkPolicy matches the destination pod port after Service DNAT in
+# most CNIs -- TODO(owner): verify CNI semantics on the chosen cluster and
+# adjust to 8100 if the CNI matches post-DNAT pod ports.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: default-deny-all
+  name: alba-one-default-deny
 spec:
   podSelector: {}
-  policyTypes:
-    - Ingress
-    - Egress
+  policyTypes: [Ingress, Egress]
 ---
-# 1. Edge Ingress -> Web
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-ingress-to-web
+  name: alba-one-allow-dns-egress
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: alba-one-allow-web
 spec:
   podSelector:
-    matchLabels:
-      app.kubernetes.io/name: alba-one-web
-  policyTypes:
-    - Ingress
-    - Egress
+    matchLabels: {app.kubernetes.io/name: alba-one-web}
+  policyTypes: [Ingress, Egress]
   ingress:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: ingress-nginx
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressNamespace }}
       ports:
-        - protocol: TCP
-          port: 3000
+        - {protocol: TCP, port: {{ .Values.web.port }}}
   egress:
     - to:
         - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: alba-one-api
+            matchLabels: {app.kubernetes.io/name: alba-one-api}
       ports:
-        - protocol: TCP
-          port: 8000
+        - {protocol: TCP, port: {{ .Values.api.port }}}
 ---
-# 2. Web -> API, and API -> MCP Servers, Managed RDS/Redis, and Egress Gateway
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-api-traffic
+  name: alba-one-allow-api
 spec:
   podSelector:
-    matchLabels:
-      app.kubernetes.io/name: alba-one-api
-  policyTypes:
-    - Ingress
-    - Egress
+    matchLabels: {app.kubernetes.io/name: alba-one-api}
+  policyTypes: [Ingress, Egress]
   ingress:
     - from:
         - podSelector:
+            matchLabels: {app.kubernetes.io/name: alba-one-web}
+        - namespaceSelector:
             matchLabels:
-              app.kubernetes.io/name: alba-one-web
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressNamespace }}
       ports:
-        - protocol: TCP
-          port: 8000
+        - {protocol: TCP, port: {{ .Values.api.port }}}
   egress:
     - to:
         - podSelector:
-            matchLabels:
-              app.kubernetes.io/tier: mcp-server
+            matchLabels: {app.kubernetes.io/component: mcp-server}
       ports:
         - protocol: TCP
-          port: 8100
+          port: 8101
+          endPort: 8122
+    - to:
+        - ipBlock: {cidr: {{ .Values.networkPolicy.vpcCidr | quote }}}
+      ports:
+        - {protocol: TCP, port: 5432}
+        - {protocol: TCP, port: 6379}
+    {{- if .Values.networkPolicy.egressGateway.enabled }}
     - to:
         - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: alba-one-egress-gateway
+            matchLabels: {app.kubernetes.io/name: alba-one-egress-gateway}
       ports:
-        - protocol: TCP
-          port: 3128
-    # Managed RDS PostgreSQL (5432) & ElastiCache Redis (6379) within VPC CIDR
+        - {protocol: TCP, port: {{ .Values.networkPolicy.egressGateway.port }}}
+    {{- else }}
+    # Direct HTTPS egress (LLM gateway / providers). TODO(owner): replace with
+    # egress-gateway + domain allowlist (networkPolicy.allowedEgressDomains).
     - to:
         - ipBlock:
-            cidr: 10.20.0.0/16
+            cidr: 0.0.0.0/0
+            except: [169.254.169.254/32]
       ports:
-        - protocol: TCP
-          port: 5432
-        - protocol: TCP
-          port: 6379
+        - {protocol: TCP, port: 443}
+    {{- end }}
 ---
-# 3. External MCP Servers -> Egress Gateway ONLY (no direct internet egress)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-external-mcp-via-egress-gateway-only
+  name: alba-one-allow-worker
 spec:
   podSelector:
-    matchLabels:
-      app.kubernetes.io/tier: mcp-server
-      alba.albaconnect.co.jp/mcp-class: external
-  policyTypes:
-    - Ingress
-    - Egress
+    matchLabels: {app.kubernetes.io/name: alba-one-worker}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: {cidr: {{ .Values.networkPolicy.vpcCidr | quote }}}
+      ports:
+        - {protocol: TCP, port: 5432}
+        - {protocol: TCP, port: 6379}
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: alba-one-api}
+      ports:
+        - {protocol: TCP, port: {{ .Values.api.port }}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: alba-one-allow-mcp-internal
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/component, operator: In, values: [mcp-server]}
+      - {key: alba-one/mcp-class, operator: In, values: [read, write]}
+  policyTypes: [Ingress, Egress]
   ingress:
     - from:
         - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: alba-one-api
+            matchLabels: {app.kubernetes.io/name: alba-one-api}
       ports:
         - protocol: TCP
-          port: 8100
+          port: 8101
+          endPort: 8122
   egress:
     - to:
+        - ipBlock: {cidr: {{ .Values.networkPolicy.vpcCidr | quote }}}
+      ports:
+        - {protocol: TCP, port: 5432}
+        - {protocol: TCP, port: 6379}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: alba-one-allow-mcp-external
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: mcp-server
+      alba-one/mcp-class: external
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
         - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: alba-one-egress-gateway
+            matchLabels: {app.kubernetes.io/name: alba-one-api}
       ports:
         - protocol: TCP
-          port: 3128
+          port: 8101
+          endPort: 8122
+  egress:
+    {{- if .Values.networkPolicy.egressGateway.enabled }}
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: alba-one-egress-gateway}
+      ports:
+        - {protocol: TCP, port: {{ .Values.networkPolicy.egressGateway.port }}}
+    {{- else }}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [169.254.169.254/32]
+      ports:
+        - {protocol: TCP, port: 443}
+    {{- end }}
+{{- end }}
