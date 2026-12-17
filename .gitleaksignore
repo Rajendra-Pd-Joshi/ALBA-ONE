@@ -1,0 +1,29 @@
+# Gitleaks fingerprint allowlist (CI fix, 2026-12-17).
+# Each fingerprint is one historical generic-api-key finding that was
+# manually verified as NOT a real secret:
+# - .env.example / startup tests: "replace-with-..." placeholders and
+#   synthetic "*-live-prod-key-<digits>" values used to prove production
+#   startup validation accepts well-formed config; never real credentials.
+# - observability / outbound-guard tests: CANARY/abcdef-sequence strings
+#   used to prove secret scrubbing and outbound-query blocking.
+# - apps/web/.next/prerender-manifest.json: Next.js preview-mode keys from
+#   build artifacts committed before Step 2 removed .next from tracking.
+# - helm template: a secretKey NAME (INTERNAL_PREVIOUS_SECRET), not a value.
+# Fingerprints are commit+path+rule+line specific; any new secret anywhere
+# still fails the scan. Do not add entries without the same verification.
+4abb0ef4ae21ebe5b9709c861d663725fda25191:.env.example:generic-api-key:229
+d763871f1ed2752912e7f63d2d7580b903bbda6e:apps/api/tests/unit/test_phase10_auth_and_startup.py:generic-api-key:131
+d763871f1ed2752912e7f63d2d7580b903bbda6e:apps/api/tests/unit/test_step8_observability.py:generic-api-key:29
+cf94abfc5e4c3037f2ff9c90fd5ac9aaa2cf4880:apps/api/tests/unit/test_web_search_and_outbound_guard.py:generic-api-key:78
+d68aba6afce9158766b587051900ac82688c1fdf:.env.example:generic-api-key:154
+d68aba6afce9158766b587051900ac82688c1fdf:apps/api/tests/unit/test_observability_and_ops.py:generic-api-key:102
+d68aba6afce9158766b587051900ac82688c1fdf:apps/api/tests/unit/test_web_search_and_outbound_guard.py:generic-api-key:76
+d68aba6afce9158766b587051900ac82688c1fdf:apps/api/tests/unit/test_phase10_auth_and_startup.py:generic-api-key:74
+d68aba6afce9158766b587051900ac82688c1fdf:apps/api/tests/unit/test_phase10_auth_and_startup.py:generic-api-key:75
+d68aba6afce9158766b587051900ac82688c1fdf:apps/api/tests/unit/test_phase10_auth_and_startup.py:generic-api-key:76
+d68aba6afce9158766b587051900ac82688c1fdf:apps/api/tests/unit/test_phase10_auth_and_startup.py:generic-api-key:77
+d68aba6afce9158766b587051900ac82688c1fdf:apps/api/tests/unit/test_phase10_auth_and_startup.py:generic-api-key:78
+d68aba6afce9158766b587051900ac82688c1fdf:apps/api/tests/unit/test_phase10_auth_and_startup.py:generic-api-key:249
+d68aba6afce9158766b587051900ac82688c1fdf:apps/web/.next/prerender-manifest.json:generic-api-key:8
+d68aba6afce9158766b587051900ac82688c1fdf:apps/web/.next/prerender-manifest.json:generic-api-key:9
+d68aba6afce9158766b587051900ac82688c1fdf:deploy/helm/alba-one/templates/scaling-secrets-ingress.yaml:generic-api-key:65

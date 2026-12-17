@@ -50,8 +50,10 @@ jobs:
       - name: Set up Python 3.12
         run: uv python install 3.12
 
+      # document-extraction extra: extraction adapter tests import
+      # docx/openpyxl/Pillow/pypdf directly.
       - name: Install dependencies
-        run: uv sync --all-packages --extra dev
+        run: uv sync --package alba-one --extra dev --extra mcp-document-extraction
 
       - name: Run Ruff linter & formatter check
         run: |
@@ -157,7 +159,7 @@ jobs:
 
       - name: Install dependencies
         run: >-
-          uv sync --all-packages --extra dev
+          uv sync --package alba-one --extra dev
           --extra mcp-knowledge-base --extra mcp-document-extraction
           --extra mcp-web-search
 

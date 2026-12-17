@@ -15,18 +15,26 @@ if _BOOTSTRAP.is_file():
 from alba_one.agents.decision_state import ALL_DECISION_STATES
 from alba_one.kb.indexer import find_repo_root
 
+# Owner-approved 2026-12-17 UI restyle tokens (Muse-like warm neutrals,
+# light/dark/system; #0052FF retained as small brand accent). This set is
+# the exact hex palette allowed in tailwind.config.ts.
 ALLOWED_BRAND_HEX = frozenset(
     {
+        "#000000",
         "#0052FF",
-        "#006685",
-        "#8424DA",
-        "#B6250A",
-        "#1B1B1B",
-        "#5E5E5E",
-        "#C6C6C6",
-        "#E2E2E2",
+        "#0B0C0E",
+        "#111110",
+        "#1A1A19",
+        "#1C1B18",
+        "#222221",
+        "#333331",
+        "#6F6A61",
+        "#A8A29A",
+        "#E7E4DC",
+        "#F2F0EA",
+        "#F5F4F0",
+        "#FAFAF8",
         "#FFFFFF",
-        "#F7F7F7",
     }
 )
 EXPECTED_LOGO_SHA256 = "5e77186d156577cc589b350f9d1f17a0e58df92596268f14cf83267695223e52"

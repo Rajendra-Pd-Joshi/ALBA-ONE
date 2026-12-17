@@ -7,8 +7,8 @@
 # - Package managers (`apt`, `dpkg`, `pip`) removed from final stage
 # - Compatible with `read_only: true` root filesystem (`/tmp` mounted as tmpfs/emptyDir)
 # ==============================================================================
-ARG UV_BASE_IMAGE=ghcr.io/astral-sh/uv:0.4.20-python3.12-bookworm-slim@sha256:5271df9a2be4bf27f5bc1eebaa91e2dc26a9c6fb89d0c1c05f1fd450200b776c
-ARG PYTHON_RUNTIME_IMAGE=python:3.12.7-slim-bookworm@sha256:9c8d94d78f907a9c85662d13d92298a196a35e9d91a5d9a16f71b7c3481a928f
+ARG UV_BASE_IMAGE=ghcr.io/astral-sh/uv:0.4.20-python3.12-bookworm-slim@sha256:47c3634d859997bf8079e42d0c768d8434cb2f384ce52ff02649f7ffafc41bf4
+ARG PYTHON_RUNTIME_IMAGE=python:3.12.7-slim-bookworm@sha256:60d9996b6a8a3689d36db740b49f4327be3be09a21122bd02fb8895abb38b50d
 
 FROM ${UV_BASE_IMAGE} AS builder
 WORKDIR /build

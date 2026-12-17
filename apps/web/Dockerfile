@@ -7,7 +7,7 @@
 # - Enforces build-time `assert-no-mocks-in-prod.mjs` and startup `check-startup.mjs`
 # - Base image pinned by digest; numeric non-root `USER 10001:10001`
 # ==============================================================================
-ARG NODE_IMAGE=node:22.11.0-bookworm-slim@sha256:6b8d2885a22b0e83a142da38cb086942a8ef75bd124f275a1a65d1e9a4526bc1
+ARG NODE_IMAGE=node:22.11.0-bookworm-slim@sha256:f035ba7ffee18f67200e2eb8018e0f13c954ec16338f264940f701997e3c12da
 
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app

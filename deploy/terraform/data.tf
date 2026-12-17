@@ -33,31 +33,31 @@ resource "aws_db_subnet_group" "main" {
 }
 
 resource "aws_db_instance" "postgres" {
-  identifier                            = "${local.name}-pg"
-  engine                                = "postgres"
-  engine_version                        = var.db_engine_version
-  instance_class                        = var.db_instance_class
-  allocated_storage                     = var.db_allocated_storage_gb
-  max_allocated_storage                 = var.db_max_allocated_storage_gb
-  storage_type                          = "gp3"
-  storage_encrypted                     = true
-  kms_key_id                            = aws_kms_key.main.arn
-  multi_az                              = local.is_prod
-  db_name                               = "alba_one"
-  username                              = "alba_app"
-  manage_master_user_password           = true
-  master_user_secret_kms_key_id         = aws_kms_key.main.arn
-  iam_database_authentication_enabled   = true
-  db_subnet_group_name                  = aws_db_subnet_group.main.name
-  parameter_group_name                  = aws_db_parameter_group.postgres16.name
-  vpc_security_group_ids                = [aws_security_group.rds.id]
-  publicly_accessible                   = false
-  deletion_protection                   = local.is_prod
-  backup_retention_period               = local.is_prod ? 14 : 3
-  performance_insights_enabled          = true
-  performance_insights_kms_key_id       = aws_kms_key.main.arn
-  skip_final_snapshot                   = !local.is_prod
-  final_snapshot_identifier             = local.is_prod ? "${local.name}-pg-final" : null
+  identifier                          = "${local.name}-pg"
+  engine                              = "postgres"
+  engine_version                      = var.db_engine_version
+  instance_class                      = var.db_instance_class
+  allocated_storage                   = var.db_allocated_storage_gb
+  max_allocated_storage               = var.db_max_allocated_storage_gb
+  storage_type                        = "gp3"
+  storage_encrypted                   = true
+  kms_key_id                          = aws_kms_key.main.arn
+  multi_az                            = local.is_prod
+  db_name                             = "alba_one"
+  username                            = "alba_app"
+  manage_master_user_password         = true
+  master_user_secret_kms_key_id       = aws_kms_key.main.arn
+  iam_database_authentication_enabled = true
+  db_subnet_group_name                = aws_db_subnet_group.main.name
+  parameter_group_name                = aws_db_parameter_group.postgres16.name
+  vpc_security_group_ids              = [aws_security_group.rds.id]
+  publicly_accessible                 = false
+  deletion_protection                 = local.is_prod
+  backup_retention_period             = local.is_prod ? 14 : 3
+  performance_insights_enabled        = true
+  performance_insights_kms_key_id     = aws_kms_key.main.arn
+  skip_final_snapshot                 = !local.is_prod
+  final_snapshot_identifier           = local.is_prod ? "${local.name}-pg-final" : null
   # pgvector: CREATE EXTENSION vector runs via Alembic/app SQL after apply;
   # Terraform cannot create extensions inside the database.
 }

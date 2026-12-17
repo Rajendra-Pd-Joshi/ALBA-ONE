@@ -5,9 +5,9 @@
 # see deploy/helm/README.md. Nothing here has been applied (Step 12 gate).
 
 locals {
-  name       = "${var.project}-${var.environment}"
-  is_prod    = var.environment == "production"
-  azs        = slice(data.aws_availability_zones.available.names, 0, var.az_count)
+  name    = "${var.project}-${var.environment}"
+  is_prod = var.environment == "production"
+  azs     = slice(data.aws_availability_zones.available.names, 0, var.az_count)
   common_tags = merge({
     Project     = var.project
     Environment = var.environment
@@ -38,9 +38,9 @@ resource "aws_subnet" "public" {
   availability_zone       = local.azs[count.index]
   map_public_ip_on_launch = true
   tags = {
-    Name                                        = "${local.name}-public-${count.index}"
-    "kubernetes.io/role/elb"                    = "1"
-    "kubernetes.io/cluster/${local.name}"       = "shared"
+    Name                                  = "${local.name}-public-${count.index}"
+    "kubernetes.io/role/elb"              = "1"
+    "kubernetes.io/cluster/${local.name}" = "shared"
   }
 }
 
