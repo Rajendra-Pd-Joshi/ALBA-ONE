@@ -12,7 +12,7 @@ import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 # Atomic Redis Lua script implementing a token-bucket rate limiter.
 # KEYS[1] = bucket hash key
@@ -133,6 +133,8 @@ def evaluate_token_bucket_step(
 class TokenBucketRateLimiter:
     """Redis token-bucket rate limiter using `TOKEN_BUCKET_LUA_SCRIPT` with hash fallback."""
 
+    backend = "redis"
+
     def __init__(
         self,
         redis_client: SyncRedisHashLike,
@@ -197,3 +199,74 @@ class TokenBucketRateLimiter:
                 remaining_tokens=new_tokens,
                 retry_after_seconds=retry_after,
             )
+
+
+class InMemoryTokenBucketLimiter:
+    """In-process token bucket (local/test fallback when Redis is absent).
+
+    Same ``check`` contract as :class:`TokenBucketRateLimiter`; state is
+    per-process and resets on restart — labelled fallback, not production
+    rate limiting. Production uses Redis via :func:`build_rate_limiter`.
+    """
+
+    backend = "in_memory"
+
+    def __init__(self, clock: Callable[[], float] = time.time) -> None:
+        self._clock = clock
+        self._buckets: dict[str, tuple[float, float]] = {}
+
+    def check(
+        self,
+        *,
+        scope: str,
+        tenant_id: str,
+        capacity: int,
+        rpm: int,
+        subject_id: str | None = None,
+        requested: int = 1,
+    ) -> RateLimitDecision:
+        key = build_rate_limit_key(scope=scope, tenant_id=tenant_id, subject_id=subject_id)
+        cur_tok, last_ref = self._buckets.get(key, (None, None))
+        allowed, new_tokens, new_last, retry_after = evaluate_token_bucket_step(
+            current_tokens=cur_tok,
+            last_refill=last_ref,
+            capacity=capacity,
+            rpm=rpm,
+            now=self._clock(),
+            requested=requested,
+        )
+        self._buckets[key] = (new_tokens, new_last)
+        return RateLimitDecision(
+            allowed=allowed,
+            scope_key=key,
+            remaining_tokens=new_tokens,
+            retry_after_seconds=retry_after,
+        )
+
+
+_LIMITER_CACHE: dict[str, Any] = {}
+
+
+def build_rate_limiter(redis_url: str) -> Any:
+    """Redis limiter when reachable, else labelled in-memory fallback.
+
+    ``memory://`` forces the in-memory limiter (local/test). A Redis URL
+    that fails a short ping also falls back, so local dev without Redis
+    still serves traffic; the fallback is visible via ``.backend``.
+    """
+    if redis_url in _LIMITER_CACHE:
+        return _LIMITER_CACHE[redis_url]
+    limiter: Any = InMemoryTokenBucketLimiter()
+    if redis_url and not redis_url.startswith("memory://"):
+        try:
+            import redis as redis_lib
+
+            client = redis_lib.Redis.from_url(
+                redis_url, socket_connect_timeout=0.25, socket_timeout=0.25
+            )
+            client.ping()
+            limiter = TokenBucketRateLimiter(cast("SyncRedisHashLike", client))
+        except Exception:
+            limiter = InMemoryTokenBucketLimiter()
+    _LIMITER_CACHE[redis_url] = limiter
+    return limiter

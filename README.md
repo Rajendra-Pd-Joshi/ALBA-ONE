@@ -118,6 +118,12 @@ chmod +x scripts/verify_local.sh
 docker compose -f infra/docker-compose.yml up --build
 ```
 
+Decision/approval/outcome/KB state is DB-backed (Step 3): Postgres in
+production (Alembic migrations, incl. pgvector), SQLite file for local/test
+(`DATABASE_URL=sqlite+aiosqlite:///./alba_one.db`, schema auto-created,
+`SEED_DEMO_DATA_ON_STARTUP=true` loads the labelled synthetic demo KB
+idempotently). Restarting the API no longer loses decisions.
+
 ## Project structure
 
 ```

@@ -76,7 +76,13 @@ class Settings(BaseSettings):
 
     # 6. Stores, Cache & Rate Limiting
     database_url: str = Field(..., min_length=1)
+    # None = auto-create schema only for SQLite local/test; Postgres uses Alembic.
+    database_auto_create: bool | None = Field(default=None)
+    seed_demo_data_on_startup: bool = Field(default=False)
     redis_url: str = Field(..., min_length=1)
+    # Redis rate limiting; when Redis is unreachable (or URL is memory://),
+    # an in-process token bucket is used and labelled as such (Step 3).
+    rate_limit_enabled: bool = Field(default=True)
     llm_cache_ttl_seconds: int = Field(default=86400, ge=1)
     rate_limit_tenant_rpm: int = Field(default=300, ge=1)
     rate_limit_tenant_burst: int = Field(default=60, ge=1)
@@ -174,6 +180,10 @@ class Settings(BaseSettings):
         if cleaned not in ("mem0", "langmem", "in_memory"):
             raise ValueError("MEMORY_PROVIDER must be 'mem0', 'langmem', or 'in_memory'.")
         return cleaned
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_allowed_origins.split(",") if o.strip()]
 
     @property
     def fallback_model_list(self) -> list[str]:

@@ -1,6 +1,9 @@
 """SQLAlchemy 2.0 ORM models for the 12 core ALBA ONE tables.
 
-Tables:
+Core tables (Step 1 audit) plus Step 3 persistence tables
+(lessons, decision_outbox, idempotency_keys, memory_items,
+decision_checkpoints):
+
 1. tenants
 2. users
 3. decisions
@@ -20,10 +23,21 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, func
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
-from alba_one.db.base import Base, TenantScopedMixin
+from alba_one.db.base import Base, EmbeddingVector, TenantScopedMixin
 
 
 class TenantORM(Base):
@@ -72,6 +86,18 @@ class DecisionORM(Base, TenantScopedMixin):
     risks: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     cited_hypothesis_ids: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     context_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    # Step 3: authoritative workflow state + full record snapshot. Normalized
+    # columns above stay queryable; record_json round-trips the exact API
+    # record (recommendation, stored calculators, due dates) across restarts.
+    state: Mapped[str] = mapped_column(
+        String(48), default="awaiting_approval", index=True, nullable=False
+    )
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    evidence_loops_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    record_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
 
 
 class HypothesisORM(Base, TenantScopedMixin):
@@ -123,7 +149,20 @@ class ApprovalORM(Base, TenantScopedMixin):
     approver_id: Mapped[str] = mapped_column(String(128), ForeignKey("users.id"), nullable=False)
     action: Mapped[str] = mapped_column(String(32), nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
-    edited_conditions: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    edited_conditions: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, default=list, nullable=False
+    )
+    approver_role: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    questions: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    diverged_from_recommendation: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    recommendation_id: Mapped[str] = mapped_column(String(128), default="", nullable=False)
+    recommendation_hash: Mapped[str] = mapped_column(String(128), default="", nullable=False)
+    expected_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    ledger_snapshot_id: Mapped[str] = mapped_column(String(128), default="", nullable=False)
+    gates_applied: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    event_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
 
 
 class OutcomeORM(Base, TenantScopedMixin):
@@ -139,6 +178,8 @@ class OutcomeORM(Base, TenantScopedMixin):
     variance_reason: Mapped[str] = mapped_column(Text, nullable=False)
     reviewed_by: Mapped[str] = mapped_column(String(128), ForeignKey("users.id"), nullable=False)
     writeback_chunk_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    lesson_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    record_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
 
 
 class GuardrailEventORM(Base, TenantScopedMixin):
@@ -210,6 +251,9 @@ class KBChunkORM(Base, TenantScopedMixin):
     entity_ids: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     acl_tags: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     pinecone_vector_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    entity_type: Mapped[str] = mapped_column(String(64), default="", index=True, nullable=False)
+    embedding: Mapped[list[float] | None] = mapped_column(EmbeddingVector, nullable=True)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
 
 
 class EvalRunORM(Base, TenantScopedMixin):
@@ -225,3 +269,107 @@ class EvalRunORM(Base, TenantScopedMixin):
     allow_draft: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     metrics_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     passed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+class LessonORM(Base, TenantScopedMixin):
+    """Proposed/active decision lesson from outcome write-back (`lessons`)."""
+
+    __tablename__ = "lessons"
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    outcome_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("outcomes.id"), index=True, nullable=False
+    )
+    decision_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("decisions.id"), index=True, nullable=False
+    )
+    topic_key: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+    lesson_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    statement_ja: Mapped[str] = mapped_column(Text, nullable=False)
+    statement_en: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(48), default="pending_steward_review", index=True, nullable=False
+    )
+    reviewer_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    approved_by_steward_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    superseded_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    evidence_grade: Mapped[str] = mapped_column(
+        String(32), default="single_outcome", nullable=False
+    )
+    corroborated_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    record_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+
+
+class OutboxORM(Base, TenantScopedMixin):
+    """Transactional outbox row scheduling a checkpoint resume (`decision_outbox`)."""
+
+    __tablename__ = "decision_outbox"
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    decision_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("decisions.id"), index=True, nullable=False
+    )
+    approval_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("approvals.id"), index=True, nullable=False
+    )
+    target_state: Mapped[str] = mapped_column(String(48), nullable=False)
+    resume_payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="pending", index=True, nullable=False)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class IdempotencyORM(Base, TenantScopedMixin):
+    """Stored approval response per Idempotency-Key (`idempotency_keys`)."""
+
+    __tablename__ = "idempotency_keys"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "decision_id", "idempotency_key", name="uq_idempotency_scope"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    decision_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    response_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+
+
+class MemoryItemORM(Base, TenantScopedMixin):
+    """Long-term memory item mirror (`memory_items`); Mem0 wiring is Step 8."""
+
+    __tablename__ = "memory_items"
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    team_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    memory_type: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    topic_key: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    approval_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    user_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    superseded_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    expires_at_epoch: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    record_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+
+
+class DecisionCheckpointORM(Base, TenantScopedMixin):
+    """Durable HITL resume checkpoint per decision thread (`decision_checkpoints`).
+
+    Step 4 replaces the resume mechanics with the LangGraph AsyncPostgresSaver
+    tables; this table is the Step 3 durable record that a thread was resumed
+    for a given approval (idempotent across restarts).
+    """
+
+    __tablename__ = "decision_checkpoints"
+
+    thread_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    decision_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("decisions.id"), index=True, nullable=False
+    )
+    approval_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    action: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    checkpoint_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    resumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -10,7 +10,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from alba_one.core.tenancy import get_tenant_context, get_user_context
+from alba_one.core.tenancy import get_tenant_context, require_permission
 from alba_one.schemas.common import TenantContext, UserContext
 
 chat_router = APIRouter(prefix="/api/v1/chat", tags=["chat"])
@@ -21,7 +21,7 @@ guardrail_events_router = APIRouter(prefix="/api/v1/guardrail-events", tags=["gu
 @kb_router.get("/pillars")
 async def list_pillars(
     tenant: TenantContext = Depends(get_tenant_context),
-    user: UserContext = Depends(get_user_context),
+    user: UserContext = Depends(require_permission("kb:read")),
 ) -> dict[str, Any]:
     """Return the three exact ALBA ONE product pillars in the user's active language."""
     return {

@@ -15,7 +15,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from alba_one.core.tenancy import get_tenant_context, get_user_context
+from alba_one.core.tenancy import get_tenant_context, require_permission
 from alba_one.kb.indexer import find_repo_root
 from alba_one.observability.queries import aggregate_decision_run_metrics, summarize_spans_grouped
 from alba_one.observability.telemetry import BoundedSpanTelemetryRecorder
@@ -37,7 +37,7 @@ async def get_decision_metrics_endpoint(
     decision_id: str,
     run_id: str | None = Query(default=None),
     tenant: TenantContext = Depends(get_tenant_context),
-    user: UserContext = Depends(get_user_context),
+    user: UserContext = Depends(require_permission("decisions:read")),
 ) -> dict[str, Any]:
     """Return per-stage latency, tokens, cost (USD & configured JPY), retries, and unpriced call count."""
     rec = get_telemetry_recorder()
@@ -61,7 +61,7 @@ async def get_metrics_summary_endpoint(
     to_ts: str | None = Query(default=None, alias="to"),
     group_by: Literal["stage", "model", "tool", "tenant"] = Query(default="stage"),
     tenant: TenantContext = Depends(get_tenant_context),
-    user: UserContext = Depends(get_user_context),
+    user: UserContext = Depends(require_permission("decisions:read")),
 ) -> dict[str, Any]:
     """Return `percentile_cont` (`p50/p95/p99`) latency, token, and cost summary (`group_by=tenant` is admin-only)."""
     if group_by == "tenant" and user.role != UserRole.ADMIN:
@@ -89,7 +89,7 @@ async def get_metrics_summary_endpoint(
 @router.get("/api/v1/evals")
 async def list_eval_reports_endpoint(
     tenant: TenantContext = Depends(get_tenant_context),
-    user: UserContext = Depends(get_user_context),
+    user: UserContext = Depends(require_permission("evals:run")),
 ) -> dict[str, Any]:
     """Return evaluation reports from `evals/reports/*.json` for the Quality & Guardrails UI."""
     reports_dir = find_repo_root() / "evals" / "reports"

@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 
-from alba_one.core.tenancy import get_tenant_context, get_user_context
+from alba_one.core.tenancy import get_tenant_context, require_permission
 from alba_one.mcp_client.client import discover_registered_tools
 from alba_one.mcp_servers.base import load_mcp_registry
 from alba_one.schemas.common import TenantContext, UserContext
@@ -27,7 +27,7 @@ async def list_mcp_tools(
     ),
     agent_role: str | None = Query(default=None, description="Filter by agent allowlist"),
     tenant: TenantContext = Depends(get_tenant_context),
-    user: UserContext = Depends(get_user_context),
+    user: UserContext = Depends(require_permission("tools:invoke_readonly")),
 ) -> dict[str, Any]:
     """Return all registered MCP servers and tools with class (`read` | `write` | `external`) and profile."""
     registry = load_mcp_registry()

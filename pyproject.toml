@@ -24,7 +24,7 @@ ignore = ["E501", "RUF001", "RUF002", "RUF003"]
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI dependency injection is declared via Depends()/require_role() calls
 # in parameter defaults by design; these return immutable dependency markers.
-extend-immutable-calls = ["fastapi.Depends", "alba_one.core.tenancy.require_role"]
+extend-immutable-calls = ["fastapi.Depends", "alba_one.core.tenancy.require_role", "alba_one.core.tenancy.require_permission"]
 
 [tool.ruff.lint.per-file-ignores]
 # Test/eval/redteam modules load a _bootstrap helper (sys.path setup) before

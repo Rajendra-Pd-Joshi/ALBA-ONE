@@ -1,15 +1,26 @@
 """Public exports for `alba_one.db`."""
 
-from alba_one.db.base import Base, TenantScopedMixin, assert_same_tenant, select_for_tenant
+from alba_one.db.base import (
+    Base,
+    EmbeddingVector,
+    TenantScopedMixin,
+    assert_same_tenant,
+    select_for_tenant,
+)
 from alba_one.db.models import (
     ApprovalORM,
+    DecisionCheckpointORM,
     DecisionORM,
     EvalRunORM,
     GuardrailEventORM,
     HypothesisORM,
+    IdempotencyORM,
     KBChunkORM,
     KBDocumentORM,
+    LessonORM,
     LLMCallORM,
+    MemoryItemORM,
+    OutboxORM,
     OutcomeORM,
     TenantORM,
     ToolCallORM,
@@ -19,13 +30,19 @@ from alba_one.db.models import (
 __all__ = [
     "ApprovalORM",
     "Base",
+    "DecisionCheckpointORM",
     "DecisionORM",
+    "EmbeddingVector",
     "EvalRunORM",
     "GuardrailEventORM",
     "HypothesisORM",
+    "IdempotencyORM",
     "KBChunkORM",
     "KBDocumentORM",
     "LLMCallORM",
+    "LessonORM",
+    "MemoryItemORM",
+    "OutboxORM",
     "OutcomeORM",
     "TenantORM",
     "TenantScopedMixin",

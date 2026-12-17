@@ -8,6 +8,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 
 from alba_one.api.decisions import router as decisions_api_router
 from alba_one.api.health import router as health_router
@@ -40,6 +41,22 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     if warning:
         logger.warning(warning)
 
+    # Step 3 persistence: create schema only for SQLite local/test (or
+    # explicit DATABASE_AUTO_CREATE=true); Postgres schema is Alembic-owned.
+    from alba_one.db.session import get_engine, get_session_factory, init_db, is_sqlite_url
+
+    auto_create = settings.database_auto_create
+    if auto_create is None:
+        auto_create = is_sqlite_url(settings.database_url)
+    if auto_create:
+        await init_db(get_engine())
+    if settings.seed_demo_data_on_startup:
+        from alba_one.db.seed import seed_demo_data
+
+        async with get_session_factory()() as session:
+            await seed_demo_data(session)
+            await session.commit()
+
     report = await run_deep_health_check(
         settings=settings,
         probe_external_network=settings.startup_ping_enabled,
@@ -69,6 +86,28 @@ def create_app() -> FastAPI:
     )
 
     register_exception_handlers(app)
+
+    cors_origins = [
+        o.strip()
+        for o in os.environ.get("CORS_ALLOWED_ORIGINS", "http://localhost:3000").split(",")
+        if o.strip()
+    ]
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins,
+        allow_credentials=os.environ.get("CORS_ALLOW_CREDENTIALS", "true").lower()
+        in ("1", "true", "yes"),
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Idempotency-Key",
+            "x-tenant-id",
+            "x-trace-id",
+            "x-request-id",
+        ],
+        expose_headers=["x-trace-id", "x-request-id"],
+    )
 
     @app.middleware("http")
     async def attach_trace_and_log(request: Request, call_next) -> Response:  # type: ignore[no-untyped-def]

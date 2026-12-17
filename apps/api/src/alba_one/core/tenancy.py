@@ -148,3 +148,20 @@ def require_role(
         return user
 
     return _checker
+
+
+def require_permission(permission: str) -> Callable[..., Awaitable[UserContext]]:
+    """Dependency factory enforcing a ``ROLE_PERMISSIONS`` entry per endpoint.
+
+    Step 3: permissions were computed into ``UserContext`` but never checked;
+    every mutating endpoint now declares the permission it needs (e.g. a
+    ``viewer`` cannot create decisions, only ``decisions:approve`` holders
+    can decide approvals).
+    """
+
+    async def _checker(user: UserContext = Depends(get_user_context)) -> UserContext:
+        if permission not in user.permissions:
+            raise AlbaError(code="UNAUTHORIZED", status_code=403, lang=user.language.value)
+        return user
+
+    return _checker

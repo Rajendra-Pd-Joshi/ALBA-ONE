@@ -17,7 +17,11 @@ from typing import Any
 
 from alba_one.agents.decision_state import DecisionStateType, transition_decision_state
 from alba_one.agents.hitl.service import HITLApprovalService
-from alba_one.agents.hypothesis.graph import run_hypothesis_pipeline
+from alba_one.agents.hypothesis.graph import (
+    HypothesisRunResult,
+    run_hypothesis_pipeline,
+    run_hypothesis_pipeline_async,
+)
 from alba_one.agents.hypothesis.ledger import EvidenceLedger
 from alba_one.agents.judge.judge import run_decision_judge
 from alba_one.agents.outcomes.service import OutcomeAndWriteBackService
@@ -36,6 +40,28 @@ class DecisionOSWorkflowService:
         self.outcomes = outcomes_service or OutcomeAndWriteBackService()
         self.decisions: dict[str, dict[str, Any]] = self.hitl.decisions
 
+    async def create_decision_async(
+        self,
+        *,
+        question: str,
+        tenant_id: str,
+        requester_id: str,
+        workflow: str = "delivery_planning",
+        lang: str = "ja",
+        proposed_verdict: str = "recommend_approve",
+    ) -> dict[str, Any]:
+        """Async decision creation for the FastAPI path (no nested ``asyncio.run``)."""
+        hyp_run = await run_hypothesis_pipeline_async(question, tenant_id=tenant_id, lang=lang)
+        return self._finalize_decision(
+            hyp_run=hyp_run,
+            question=question,
+            tenant_id=tenant_id,
+            requester_id=requester_id,
+            workflow=workflow,
+            lang=lang,
+            proposed_verdict=proposed_verdict,
+        )
+
     def create_decision(
         self,
         *,
@@ -46,12 +72,38 @@ class DecisionOSWorkflowService:
         lang: str = "ja",
         proposed_verdict: str = "recommend_approve",
     ) -> dict[str, Any]:
-        """Execute `POST /api/v1/decisions`: run 2-round hypothesis gathering + Decision Judge and pause at `awaiting_approval`."""
+        """Synchronous decision creation for CLI/tests (no running event loop).
+
+        HTTP handlers must use :meth:`create_decision_async`; calling this from
+        a running event loop raises via ``asyncio.run`` in the hypothesis
+        pipeline, which is exactly the Step 1 POST /decisions 500.
+        """
+        hyp_run = run_hypothesis_pipeline(question, tenant_id=tenant_id, lang=lang)
+        return self._finalize_decision(
+            hyp_run=hyp_run,
+            question=question,
+            tenant_id=tenant_id,
+            requester_id=requester_id,
+            workflow=workflow,
+            lang=lang,
+            proposed_verdict=proposed_verdict,
+        )
+
+    def _finalize_decision(
+        self,
+        *,
+        hyp_run: HypothesisRunResult,
+        question: str,
+        tenant_id: str,
+        requester_id: str,
+        workflow: str,
+        lang: str,
+        proposed_verdict: str,
+    ) -> dict[str, Any]:
+        """Judge + register a gathered hypothesis run, pausing at ``awaiting_approval``."""
         decision_id = f"dec_{uuid.uuid4().hex[:10]}"
         state: DecisionStateType = "draft"
         state, _ = transition_decision_state(state, "gathering")
-
-        hyp_run = run_hypothesis_pipeline(question, tenant_id=tenant_id, lang=lang)
         state, _ = transition_decision_state(state, "hypotheses_ready")
 
         ledger = EvidenceLedger(tenant_id=tenant_id)

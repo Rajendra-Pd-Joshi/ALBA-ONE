@@ -37,7 +37,9 @@ ERROR_TEMPLATES: dict[str, dict[str, str]] = {
 }
 
 
-@dataclass(frozen=True)
+# Not frozen: Starlette sets __traceback__ on handled exceptions, which a
+# frozen dataclass rejects (turning every AlbaError response into a crash).
+@dataclass(eq=False)
 class AlbaError(Exception):
     """Domain exception carrying bilingual (JA/EN) messages and HTTP status code."""
 
